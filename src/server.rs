@@ -1,10 +1,11 @@
 use crate::config::DeckConfig;
 use crate::executor;
+use crate::icons;
 use crate::usb_bridge::{ConnectionSnapshot, scan_connection_snapshot};
 use axum::{
     Json, Router,
     extract::{
-        State,
+        Path as AxumPath, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
     http::{StatusCode, header},
@@ -85,7 +86,7 @@ pub struct AppHub {
 impl AppHub {
     pub fn new(config_path: PathBuf, config: DeckConfig) -> Arc<Self> {
         let port = config.port;
-        let conn = scan_connection_snapshot(port, true);
+        let conn = scan_connection_snapshot(port, config.preferred_ip.as_deref(), true);
         let (tx, _) = broadcast::channel(64);
         let mut activity = VecDeque::with_capacity(40);
         activity.push_front(ActivityEntry {
@@ -147,8 +148,11 @@ impl AppHub {
     }
 
     pub fn refresh_connection(&self, auto_bridge_usb: bool) -> ConnectionSnapshot {
-        let port = self.config.read().unwrap().port;
-        let snap = scan_connection_snapshot(port, auto_bridge_usb);
+        let (port, preferred_ip) = {
+            let cfg = self.config.read().unwrap();
+            (cfg.port, cfg.preferred_ip.clone())
+        };
+        let snap = scan_connection_snapshot(port, preferred_ip.as_deref(), auto_bridge_usb);
         *self.connection.write().unwrap() = snap.clone();
         self.bump_ui();
         snap
@@ -228,6 +232,7 @@ pub fn spawn_background_services(hub: Arc<AppHub>) -> tokio::runtime::Runtime {
             .route("/", get(serve_index))
             .route("/manifest.webmanifest", get(serve_manifest))
             .route("/icon.svg", get(serve_icon))
+            .route("/icons/{name}", get(serve_icon_png))
             .route("/api/health", get(serve_health))
             .route("/ws", get(ws_handler))
             .with_state(server_hub.clone());
@@ -288,6 +293,21 @@ async fn serve_icon() -> Response {
         ANDROID_ICON_SVG,
     )
         .into_response()
+}
+
+async fn serve_icon_png(AxumPath(name): AxumPath<String>) -> Response {
+    match icons::png_bytes(&name) {
+        Some(bytes) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::CACHE_CONTROL, "public, max-age=86400"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn serve_health(State(hub): State<Arc<AppHub>>) -> Json<HealthResponse> {

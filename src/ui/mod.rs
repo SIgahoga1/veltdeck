@@ -1,24 +1,25 @@
 use crate::config::{
     ButtonAction, DeckButton, DeckConfig, DeckPage, DeckTheme, MediaCommand, ObsAction,
 };
+use crate::icons::{self, ICON_CATALOG};
 use crate::server::AppHub;
 use crate::usb_bridge::{QrMatrix, open_deck_on_android_usb, setup_adb_reverse};
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::TitleBar;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{IconName, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb, rgba,
+    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ObjectFit,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    StyledImage as _, Window, div, img, linear_color_stop, linear_gradient, px, rgb, rgba,
 };
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const ACCENT_PALETTE: &[(&str, &str)] = &[
-    ("#5865F2", "Discord"),
+    ("#6366F1", "Indigo"),
     ("#FF2E4C", "Crimson"),
     ("#10B981", "Emerald"),
     ("#EF4444", "Record"),
@@ -35,42 +36,54 @@ struct StudioPalette {
     sidebar: u32,
     panel: u32,
     pad: u32,
-    key: u32,
-    key_selected: u32,
+    key_top: u32,
+    key_bot: u32,
+    key_sel_top: u32,
+    key_sel_bot: u32,
     accent: u32,
+    accent_2: u32,
 }
 
 fn palette_for(theme: DeckTheme) -> StudioPalette {
     match theme {
         DeckTheme::Obsidian => StudioPalette {
-            bg: 0x090A0E,
-            header: 0x0D0F15,
-            sidebar: 0x0B0C11,
-            panel: 0x0D0F15,
-            pad: 0x050507,
-            key: 0x11131B,
-            key_selected: 0x191D2A,
-            accent: 0x7C3AED,
+            bg: 0x07080D,
+            header: 0x0B0C14,
+            sidebar: 0x090A10,
+            panel: 0x0B0D14,
+            pad: 0x040508,
+            key_top: 0x161926,
+            key_bot: 0x0E1019,
+            key_sel_top: 0x1E2336,
+            key_sel_bot: 0x131624,
+            accent: 0x6366F1,
+            accent_2: 0x7C3AED,
         },
         DeckTheme::CyberAmber => StudioPalette {
-            bg: 0x0A0907,
-            header: 0x12100D,
-            sidebar: 0x0E0C0A,
-            panel: 0x12100D,
-            pad: 0x070605,
-            key: 0x181511,
-            key_selected: 0x241E17,
+            bg: 0x080706,
+            header: 0x100E0B,
+            sidebar: 0x0C0A08,
+            panel: 0x100E0B,
+            pad: 0x050403,
+            key_top: 0x1C1813,
+            key_bot: 0x110E0B,
+            key_sel_top: 0x292219,
+            key_sel_bot: 0x18130E,
             accent: 0xF59E0B,
+            accent_2: 0xD97706,
         },
         DeckTheme::ArcticGlass => StudioPalette {
-            bg: 0x070B14,
-            header: 0x0C1322,
-            sidebar: 0x0A101D,
-            panel: 0x0C1322,
-            pad: 0x060A12,
-            key: 0x111C2E,
-            key_selected: 0x182842,
+            bg: 0x060A12,
+            header: 0x0B1220,
+            sidebar: 0x080E1A,
+            panel: 0x0B1220,
+            pad: 0x04070D,
+            key_top: 0x142238,
+            key_bot: 0x0B1424,
+            key_sel_top: 0x1C2F4C,
+            key_sel_bot: 0x101D33,
             accent: 0x38BDF8,
+            accent_2: 0x0284C7,
         },
     }
 }
@@ -139,8 +152,8 @@ pub struct VeltDeckStudio {
 
     draft_kind: DraftActionKind,
     draft_accent: String,
+    draft_icon: String,
     label_input: Entity<InputState>,
-    icon_input: Entity<InputState>,
     badge_input: Entity<InputState>,
     target_input: Entity<InputState>,
 
@@ -150,7 +163,6 @@ pub struct VeltDeckStudio {
 impl VeltDeckStudio {
     pub fn new(hub: Arc<AppHub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let label_input = cx.new(|cx| InputState::new(window, cx).placeholder("Название кнопки"));
-        let icon_input = cx.new(|cx| InputState::new(window, cx).placeholder("⚡"));
         let badge_input = cx.new(|cx| InputState::new(window, cx).placeholder("APP / ALT+F10"));
         let target_input = cx.new(|cx| InputState::new(window, cx).placeholder("Цель действия"));
 
@@ -168,9 +180,9 @@ impl VeltDeckStudio {
             selected_button_id: first_btn.as_ref().map(|b| b.id.clone()),
             right_tab: RightTab::Inspector,
             draft_kind: DraftActionKind::App,
-            draft_accent: "#5865F2".into(),
+            draft_accent: "#6366F1".into(),
+            draft_icon: "discord".into(),
             label_input,
-            icon_input,
             badge_input,
             target_input,
             status_banner: None,
@@ -213,16 +225,14 @@ impl VeltDeckStudio {
         self.selected_button_id = Some(btn.id.clone());
         self.draft_kind = DraftActionKind::from_action(&btn.action);
         self.draft_accent = btn.accent.clone();
+        self.draft_icon = btn.icon.clone();
 
         let target = action_to_target_string(&btn.action);
         let label = btn.label.clone();
-        let icon = btn.icon.clone();
         let badge = btn.badge.clone();
 
         self.label_input
             .update(cx, |s, cx| s.set_value(label, window, cx));
-        self.icon_input
-            .update(cx, |s, cx| s.set_value(icon, window, cx));
         self.badge_input
             .update(cx, |s, cx| s.set_value(badge, window, cx));
         self.target_input
@@ -251,13 +261,21 @@ impl VeltDeckStudio {
         cx.notify();
     }
 
+    fn set_preferred_ip(&mut self, ip: String, cx: &mut Context<Self>) {
+        let mut cfg = self.hub.snapshot_config();
+        cfg.preferred_ip = Some(ip.clone());
+        self.hub.update_config(cfg);
+        self.hub.refresh_connection(false);
+        self.status_banner = Some((true, format!("Выбран сетевой адаптер: {ip}")));
+        cx.notify();
+    }
+
     fn save_selected_button(&mut self, cx: &mut Context<Self>) {
         let Some(selected_id) = self.selected_button_id.clone() else {
             return;
         };
 
         let label = self.label_input.read(cx).value().trim().to_string();
-        let icon = self.icon_input.read(cx).value().trim().to_string();
         let badge = self.badge_input.read(cx).value().trim().to_string();
         let target = self.target_input.read(cx).value().trim().to_string();
 
@@ -274,7 +292,7 @@ impl VeltDeckStudio {
             for btn in &mut page.buttons {
                 if btn.id == selected_id {
                     btn.label = label.clone();
-                    btn.icon = if icon.is_empty() { "⚡".into() } else { icon.clone() };
+                    btn.icon = self.draft_icon.clone();
                     btn.badge = if badge.is_empty() {
                         action.kind_label().into()
                     } else {
@@ -293,9 +311,9 @@ impl VeltDeckStudio {
                 "STUDIO",
                 &label,
                 true,
-                "Кнопка сохранена и синхронизирована с Android".into(),
+                "Синхронизировано с Android".into(),
             );
-            self.status_banner = Some((true, format!("Сохранено: {label}")));
+            self.status_banner = Some((true, format!("Сохранено и обновлено: {label}")));
             cx.notify();
         }
     }
@@ -313,7 +331,7 @@ impl VeltDeckStudio {
             "hotkey" => DeckButton {
                 id,
                 label: "Быстрый клип".into(),
-                icon: "🎬".into(),
+                icon: "clip".into(),
                 badge: "ALT+F10".into(),
                 accent: "#10B981".into(),
                 action: ButtonAction::Hotkey {
@@ -323,27 +341,17 @@ impl VeltDeckStudio {
             "sound" => DeckButton {
                 id,
                 label: "Звук SFX".into(),
-                icon: "🔊".into(),
+                icon: "sound".into(),
                 badge: "SFX".into(),
                 accent: "#EC4899".into(),
                 action: ButtonAction::PlaySound {
                     path: "C:\\Windows\\Media\\tada.wav".into(),
                 },
             },
-            "obs" => DeckButton {
-                id,
-                label: "OBS Запись".into(),
-                icon: "🔴".into(),
-                badge: "OBS REC".into(),
-                accent: "#EF4444".into(),
-                action: ButtonAction::Obs {
-                    action: ObsAction::ToggleRecord,
-                },
-            },
             _ => DeckButton {
                 id,
-                label: "Новая кнопка".into(),
-                icon: "✨".into(),
+                label: "Новый сайт".into(),
+                icon: "youtube".into(),
                 badge: "WEB".into(),
                 accent: "#38BDF8".into(),
                 action: ButtonAction::OpenUrl {
@@ -408,12 +416,12 @@ impl VeltDeckStudio {
         cfg.pages.push(DeckPage {
             id: format!("page_{num}"),
             name: format!("Профиль {num}"),
-            icon: "🎛".into(),
+            icon: "folder".into(),
             columns: 3,
             buttons: vec![DeckButton {
                 id: format!("btn_p{num}_1"),
                 label: "Быстрый старт".into(),
-                icon: "🚀".into(),
+                icon: "clip".into(),
                 badge: "WEB".into(),
                 accent: "#10B981".into(),
                 action: ButtonAction::OpenUrl {
@@ -463,7 +471,7 @@ impl VeltDeckStudio {
                 }
             })
             .detach();
-        self.status_banner = Some((true, "Тестовый запуск отправлен".into()));
+        self.status_banner = Some((true, "Тестовый запуск выполнен".into()));
         cx.notify();
     }
 
@@ -491,7 +499,7 @@ impl VeltDeckStudio {
         cx.notify();
     }
 
-    fn render_header(
+    fn render_titlebar(
         &self,
         cfg: &DeckConfig,
         pal: StudioPalette,
@@ -501,135 +509,117 @@ impl VeltDeckStudio {
         let clients = self.hub.connected_clients.load(Ordering::Relaxed);
         let obs_rec = self.hub.obs_recording.load(Ordering::Relaxed);
         let local_preview_url = format!("http://127.0.0.1:{}/?mode=usb", cfg.port);
+        let ip_label = conn
+            .wifi_ip
+            .clone()
+            .unwrap_or_else(|| "127.0.0.1".into());
 
-        div()
-            .h(px(62.0))
-            .px_5()
+        TitleBar::new()
             .bg(rgb(pal.header))
             .border_b_1()
-            .border_color(rgba(0xFFFFFF14))
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_4()
+            .border_color(rgba(0xFFFFFF12))
             .child(
                 div()
+                    .flex_1()
+                    .pr_3()
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .justify_between()
+                    .gap_4()
                     .child(
+                        // Brand mark + title
                         div()
-                            .size(px(34.0))
-                            .rounded(px(10.0))
-                            .bg(rgb(pal.key_selected))
-                            .border_1()
-                            .border_color(rgb(pal.accent))
                             .flex()
                             .items_center()
-                            .justify_center()
-                            .text_sm()
-                            .font_semibold()
-                            .text_color(rgb(0xF8FAFC))
-                            .child("V"),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
+                            .gap_2()
+                            .when_some(icons::gpui_image("logo"), |el, logo| {
+                                el.child(
+                                    img(logo)
+                                        .size(px(22.0))
+                                        .rounded(px(6.0))
+                                        .object_fit(ObjectFit::Cover),
+                                )
+                            })
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .text_base()
-                                            .font_semibold()
-                                            .text_color(rgb(0xF4F5F8))
-                                            .child("VeltDeck Studio"),
-                                    )
-                                    .child(
-                                        div()
-                                            .px_2()
-                                            .py(px(2.0))
-                                            .rounded(px(6.0))
-                                            .bg(rgba(0xFFFFFF0D))
-                                            .border_1()
-                                            .border_color(rgb(pal.accent))
-                                            .text_xs()
-                                            .text_color(rgb(0xE2E8F0))
-                                            .child("GPUI 0.13 · 120 FPS"),
-                                    ),
+                                    .text_sm()
+                                    .font_semibold()
+                                    .text_color(rgb(0xF8FAFC))
+                                    .child("VeltDeck Studio"),
                             )
                             .child(
                                 div()
+                                    .px_2()
+                                    .py(px(1.0))
+                                    .rounded(px(6.0))
+                                    .bg(rgba(0xFFFFFF0D))
+                                    .border_1()
+                                    .border_color(rgba(0xFFFFFF18))
                                     .text_xs()
-                                    .text_color(rgb(0x7C8296))
-                                    .child("Stream Deck + Soundboard · Windows & Android"),
+                                    .text_color(rgb(0x94A3B8))
+                                    .child("v0.3"),
                             ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(status_pill(
-                        if clients > 0 { 0x10B981 } else { 0x64748B },
-                        if clients > 0 {
-                            format!("Android подключён ({clients})")
-                        } else {
-                            "Ожидание Android".into()
-                        },
-                    ))
-                    .child(status_pill(
-                        if conn.usb_bridge_active {
-                            0x38BDF8
-                        } else if !conn.usb_devices.is_empty() {
-                            0xF59E0B
-                        } else {
-                            0x475569
-                        },
-                        if conn.usb_bridge_active {
-                            format!("USB-мост :{}", conn.port)
-                        } else if !conn.usb_devices.is_empty() {
-                            "USB найден (нужен ADB)".into()
-                        } else {
-                            format!("Wi-Fi :{}", conn.port)
-                        },
-                    ))
-                    .when(obs_rec, |el| el.child(status_pill(0xEF4444, "● OBS REC".into()))),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        Button::new("btn-open-preview")
-                            .small()
-                            .label("Превью пульта")
-                            .icon(IconName::Globe)
-                            .on_click(move |_, _, _| {
-                                let _ = open::that_detached(&local_preview_url);
-                            }),
                     )
                     .child(
-                        Button::new("btn-toggle-connect")
-                            .primary()
-                            .small()
-                            .label(if self.right_tab == RightTab::Connect {
-                                "Редактор"
-                            } else {
-                                "QR / USB Android"
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.right_tab = match this.right_tab {
-                                    RightTab::Inspector => RightTab::Connect,
-                                    RightTab::Connect => RightTab::Inspector,
-                                };
-                                cx.notify();
-                            })),
+                        // Live center status pills
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(status_pill(
+                                if clients > 0 { 0x10B981 } else { 0x64748B },
+                                if clients > 0 {
+                                    format!("Android ({clients})")
+                                } else {
+                                    "Ожидание Android".into()
+                                },
+                            ))
+                            .child(status_pill(
+                                if conn.usb_bridge_active {
+                                    0x38BDF8
+                                } else {
+                                    0x10B981
+                                },
+                                if conn.usb_bridge_active {
+                                    format!("USB :{}", conn.port)
+                                } else {
+                                    format!("LAN {ip_label}:{}", conn.port)
+                                },
+                            ))
+                            .when(obs_rec, |el| el.child(status_pill(0xEF4444, "● OBS REC".into()))),
+                    )
+                    .child(
+                        // Smoked-glass quick actions
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                smoked_button("tb-preview", "Превью", px(24.0))
+                                    .on_click(move |_, _, _| {
+                                        let _ = open::that_detached(&local_preview_url);
+                                    }),
+                            )
+                            .child(
+                                gradient_button(
+                                    "tb-connect",
+                                    if self.right_tab == RightTab::Connect {
+                                        "Редактор"
+                                    } else {
+                                        "QR / USB"
+                                    },
+                                    pal.accent,
+                                    pal.accent_2,
+                                    px(24.0),
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.right_tab = match this.right_tab {
+                                        RightTab::Inspector => RightTab::Connect,
+                                        RightTab::Connect => RightTab::Inspector,
+                                    };
+                                    cx.notify();
+                                })),
+                            ),
                     ),
             )
     }
@@ -650,11 +640,11 @@ impl VeltDeckStudio {
         ];
 
         div()
-            .w(px(252.0))
+            .w(px(248.0))
             .h_full()
             .bg(rgb(pal.sidebar))
             .border_r_1()
-            .border_color(rgba(0xFFFFFF12))
+            .border_color(rgba(0xFFFFFF10))
             .p_4()
             .flex()
             .flex_col()
@@ -672,13 +662,11 @@ impl VeltDeckStudio {
                             .justify_between()
                             .child(section_title("СТРАНИЦЫ ПУЛЬТА"))
                             .child(
-                                Button::new("btn-add-page")
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(IconName::Plus)
-                                    .on_click(cx.listener(|this, _, window, cx| {
+                                smoked_button("btn-add-page", "+", px(24.0)).on_click(
+                                    cx.listener(|this, _, window, cx| {
                                         this.add_new_page(window, cx);
-                                    })),
+                                    }),
+                                ),
                             ),
                     )
                     .child(
@@ -695,12 +683,16 @@ impl VeltDeckStudio {
                                     .id(SharedString::from(format!("page-nav-{idx}")))
                                     .px_3()
                                     .py_2()
-                                    .rounded(px(10.0))
+                                    .rounded(px(11.0))
                                     .cursor_pointer()
                                     .bg(if is_active {
-                                        rgb(pal.key_selected)
+                                        linear_gradient(
+                                            90.,
+                                            linear_color_stop(rgb(pal.key_sel_top), 0.),
+                                            linear_color_stop(rgb(pal.key_bot), 1.),
+                                        )
                                     } else {
-                                        rgba(0x00000000)
+                                        rgba(0x00000000).into()
                                     })
                                     .border_1()
                                     .border_color(if is_active {
@@ -708,7 +700,7 @@ impl VeltDeckStudio {
                                     } else {
                                         rgba(0xFFFFFF00)
                                     })
-                                    .hover(|s| s.bg(rgb(pal.key)))
+                                    .hover(|s| s.bg(rgb(pal.key_bot)))
                                     .flex()
                                     .items_center()
                                     .justify_between()
@@ -720,7 +712,7 @@ impl VeltDeckStudio {
                                             .flex()
                                             .items_center()
                                             .gap_2()
-                                            .child(div().text_sm().child(page_icon))
+                                            .child(render_icon_element(&page_icon, 20.0))
                                             .child(
                                                 div()
                                                     .text_sm()
@@ -738,15 +730,15 @@ impl VeltDeckStudio {
                                             .px_2()
                                             .py(px(1.0))
                                             .rounded(px(6.0))
-                                            .bg(rgba(0xFFFFFF0D))
+                                            .bg(rgba(0xFFFFFF0C))
                                             .text_xs()
                                             .text_color(rgb(0x94A3B8))
                                             .child(format!("{count}")),
                                     )
                             })),
                     )
-                    .child(div().h(px(1.0)).my_1().bg(rgba(0xFFFFFF10)))
-                    .child(section_title("ТЕМА ОФОРМЛЕНИЯ"))
+                    .child(div().h(px(1.0)).my_1().bg(rgba(0xFFFFFF0E)))
+                    .child(section_title("ТЕМА СТУДИИ И ANDROID"))
                     .child(
                         div()
                             .flex()
@@ -758,13 +750,13 @@ impl VeltDeckStudio {
                                 div()
                                     .id(SharedString::from(format!("theme-{}", theme.id())))
                                     .px_3()
-                                    .py(px(6.0))
-                                    .rounded(px(9.0))
+                                    .py(px(7.0))
+                                    .rounded(px(10.0))
                                     .cursor_pointer()
                                     .bg(if active {
-                                        rgb(pal.key_selected)
+                                        rgb(pal.key_sel_top)
                                     } else {
-                                        rgb(pal.key)
+                                        rgb(pal.key_bot)
                                     })
                                     .border_1()
                                     .border_color(if active {
@@ -792,13 +784,13 @@ impl VeltDeckStudio {
                                     )
                             })),
                     )
-                    .child(div().h(px(1.0)).my_1().bg(rgba(0xFFFFFF10)))
+                    .child(div().h(px(1.0)).my_1().bg(rgba(0xFFFFFF0E)))
                     .child(section_title("РЕЖИМЫ ANDROID"))
                     .child(
                         div()
                             .p_3()
-                            .rounded(px(12.0))
-                            .bg(rgb(pal.key))
+                            .rounded(px(13.0))
+                            .bg(rgb(pal.key_bot))
                             .border_1()
                             .border_color(rgba(0xFFFFFF10))
                             .flex()
@@ -831,18 +823,22 @@ impl VeltDeckStudio {
             .child(
                 div()
                     .p_3()
-                    .rounded(px(12.0))
-                    .bg(rgb(pal.key))
+                    .rounded(px(14.0))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgb(pal.key_top), 0.),
+                        linear_color_stop(rgb(pal.key_bot), 1.),
+                    ))
                     .border_1()
-                    .border_color(rgba(0xFFFFFF12))
+                    .border_color(rgba(0xFFFFFF14))
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(section_title("БЫСТРЫЙ USB / WI-FI"))
+                    .child(section_title("БЫСТРЫЙ USB / LAN"))
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(0xCBD5E1))
+                            .text_color(rgb(0x93C5FD))
                             .child(conn.wifi_url.clone()),
                     )
                     .child(
@@ -856,13 +852,16 @@ impl VeltDeckStudio {
                             .child(conn.usb_status_note.clone()),
                     )
                     .child(
-                        Button::new("btn-sidebar-usb-open")
-                            .small()
-                            .primary()
-                            .label("Открыть на Android (USB)")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.trigger_usb_bridge(true, cx);
-                            })),
+                        gradient_button(
+                            "btn-sidebar-usb-open",
+                            "Открыть на Android (USB)",
+                            0x059669,
+                            0x10B981,
+                            px(32.0),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.trigger_usb_bridge(true, cx);
+                        })),
                     ),
             )
     }
@@ -900,21 +899,15 @@ impl VeltDeckStudio {
                             .flex()
                             .items_center()
                             .gap_2()
+                            .when_some(page.map(|p| p.icon.clone()), |el, ic| {
+                                el.child(render_icon_element(&ic, 24.0))
+                            })
                             .child(
                                 div()
                                     .text_lg()
                                     .font_semibold()
                                     .text_color(rgb(0xF8FAFC))
-                                    .child(
-                                        page.map(|p| format!("{} {}", p.icon, p.name))
-                                            .unwrap_or_else(|| "Пульт".into()),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(0x64748B))
-                                    .child("· клик по клавише для настройки"),
+                                    .child(page.map(|p| p.name.clone()).unwrap_or_else(|| "Пульт".into())),
                             ),
                     )
                     .child(
@@ -928,8 +921,8 @@ impl VeltDeckStudio {
                                     .items_center()
                                     .gap_1()
                                     .p(px(3.0))
-                                    .rounded(px(8.0))
-                                    .bg(rgb(pal.key))
+                                    .rounded(px(10.0))
+                                    .bg(rgb(pal.key_bot))
                                     .border_1()
                                     .border_color(rgba(0xFFFFFF12))
                                     .children([2usize, 3, 4].into_iter().map(|c| {
@@ -937,15 +930,16 @@ impl VeltDeckStudio {
                                         div()
                                             .id(SharedString::from(format!("cols-{c}")))
                                             .px_2()
-                                            .py(px(3.0))
-                                            .rounded(px(6.0))
+                                            .py(px(4.0))
+                                            .rounded(px(7.0))
                                             .cursor_pointer()
                                             .bg(if active {
-                                                rgb(pal.key_selected)
+                                                rgb(pal.key_sel_top)
                                             } else {
                                                 rgba(0x00000000)
                                             })
                                             .text_xs()
+                                            .font_medium()
                                             .text_color(if active {
                                                 rgb(0xF8FAFC)
                                             } else {
@@ -954,33 +948,34 @@ impl VeltDeckStudio {
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.set_page_columns(c, cx);
                                             }))
-                                            .child(format!("{c} кол."))
+                                            .child(format!("{c}×"))
                                     })),
                             )
                             .child(
-                                Button::new("btn-add-web")
-                                    .small()
-                                    .label("+ Сайт")
-                                    .on_click(cx.listener(|this, _, window, cx| {
+                                smoked_button("btn-add-web", "+ Сайт", px(28.0)).on_click(
+                                    cx.listener(|this, _, window, cx| {
                                         this.add_preset_button("web", window, cx);
-                                    })),
+                                    }),
+                                ),
                             )
                             .child(
-                                Button::new("btn-add-key")
-                                    .small()
-                                    .label("+ Хоткей")
-                                    .on_click(cx.listener(|this, _, window, cx| {
+                                smoked_button("btn-add-key", "+ Хоткей", px(28.0)).on_click(
+                                    cx.listener(|this, _, window, cx| {
                                         this.add_preset_button("hotkey", window, cx);
-                                    })),
+                                    }),
+                                ),
                             )
                             .child(
-                                Button::new("btn-add-sfx")
-                                    .small()
-                                    .primary()
-                                    .label("+ Звук")
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.add_preset_button("sound", window, cx);
-                                    })),
+                                gradient_button(
+                                    "btn-add-sfx",
+                                    "+ Звук",
+                                    pal.accent,
+                                    pal.accent_2,
+                                    px(28.0),
+                                )
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.add_preset_button("sound", window, cx);
+                                })),
                             ),
                     ),
             )
@@ -1007,23 +1002,28 @@ impl VeltDeckStudio {
                 )
             })
             .child(
+                // Recessed Hardware Deck Chassis
                 div()
                     .flex_1()
-                    .p_4()
-                    .rounded(px(22.0))
-                    .bg(rgb(pal.pad))
+                    .p_5()
+                    .rounded(px(26.0))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgb(pal.header), 0.),
+                        linear_color_stop(rgb(pal.pad), 1.),
+                    ))
                     .border_1()
-                    .border_color(rgba(0xFFFFFF12))
+                    .border_color(rgba(0xFFFFFF16))
                     .flex()
                     .flex_col()
-                    .gap_3()
+                    .gap_4()
                     .children(rows.into_iter().enumerate().map(|(row_idx, row)| {
                         div()
                             .id(SharedString::from(format!("deck-row-{row_idx}")))
                             .flex_1()
                             .flex()
                             .flex_row()
-                            .gap_3()
+                            .gap_4()
                             .children(row.into_iter().map(|btn| {
                                 let is_selected = self
                                     .selected_button_id
@@ -1040,27 +1040,42 @@ impl VeltDeckStudio {
                                 let btn_for_click = btn.clone();
                                 let btn_id_for_test = btn.id.clone();
 
+                                // Beveled 3D Hardware Keycap
                                 div()
                                     .id(SharedString::from(format!("key-{}", btn.id)))
                                     .flex_1()
-                                    .min_h(px(112.0))
+                                    .min_h(px(126.0))
                                     .p_3()
-                                    .rounded(px(18.0))
+                                    .rounded(px(20.0))
                                     .cursor_pointer()
-                                    .bg(if is_selected {
-                                        rgb(pal.key_selected)
-                                    } else {
-                                        rgb(pal.key)
-                                    })
+                                    .bg(linear_gradient(
+                                        180.,
+                                        linear_color_stop(
+                                            rgb(if is_selected {
+                                                pal.key_sel_top
+                                            } else {
+                                                pal.key_top
+                                            }),
+                                            0.,
+                                        ),
+                                        linear_color_stop(
+                                            rgb(if is_selected {
+                                                pal.key_sel_bot
+                                            } else {
+                                                pal.key_bot
+                                            }),
+                                            1.,
+                                        ),
+                                    ))
                                     .border_1()
                                     .border_color(if is_rec_live {
                                         rgb(0xEF4444)
                                     } else if is_selected {
                                         rgb(accent_rgb)
                                     } else {
-                                        rgba(0xFFFFFF16)
+                                        rgba(0xFFFFFF1A)
                                     })
-                                    .hover(|s| s.bg(rgb(pal.key_selected)))
+                                    .hover(|s| s.border_color(rgb(accent_rgb)))
                                     .flex()
                                     .flex_col()
                                     .justify_between()
@@ -1070,6 +1085,7 @@ impl VeltDeckStudio {
                                         cx.notify();
                                     }))
                                     .child(
+                                        // Top micro-row: test button & badge
                                         div()
                                             .flex()
                                             .items_center()
@@ -1082,11 +1098,13 @@ impl VeltDeckStudio {
                                                     )))
                                                     .px_2()
                                                     .py(px(2.0))
-                                                    .rounded(px(6.0))
-                                                    .bg(rgba(0xFFFFFF0B))
-                                                    .hover(|s| s.bg(rgba(0xFFFFFF1F)))
+                                                    .rounded(px(7.0))
+                                                    .bg(rgba(0xFFFFFF0A))
+                                                    .border_1()
+                                                    .border_color(rgba(0xFFFFFF12))
+                                                    .hover(|s| s.bg(rgba(0xFFFFFF1E)))
                                                     .text_xs()
-                                                    .text_color(rgb(0x94A3B8))
+                                                    .text_color(rgb(0xCBD5E1))
                                                     .on_click(cx.listener(
                                                         move |this, _, _, cx| {
                                                             cx.stop_propagation();
@@ -1102,10 +1120,10 @@ impl VeltDeckStudio {
                                                 div()
                                                     .px_2()
                                                     .py(px(2.0))
-                                                    .rounded(px(6.0))
-                                                    .bg(rgba(0x00000066))
+                                                    .rounded(px(7.0))
+                                                    .bg(rgba(0x00000075))
                                                     .border_1()
-                                                    .border_color(rgba(0xFFFFFF12))
+                                                    .border_color(rgba(0xFFFFFF14))
                                                     .text_xs()
                                                     .text_color(if is_rec_live {
                                                         rgb(0xFCA5A5)
@@ -1120,12 +1138,21 @@ impl VeltDeckStudio {
                                             ),
                                     )
                                     .child(
+                                        // Center Nano Banana 3D Glass Icon + Crisp Label
                                         div()
                                             .flex()
                                             .flex_col()
                                             .items_center()
-                                            .gap_1()
-                                            .child(div().text_2xl().child(btn.icon.clone()))
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .p(px(2.0))
+                                                    .rounded(px(16.0))
+                                                    .border_1()
+                                                    .border_color(rgba(0xFFFFFF16))
+                                                    .bg(rgb(0x090B12))
+                                                    .child(render_icon_element(&btn.icon, 54.0)),
+                                            )
                                             .child(
                                                 div()
                                                     .text_sm()
@@ -1135,14 +1162,15 @@ impl VeltDeckStudio {
                                             ),
                                     )
                                     .child(
+                                        // Bottom Luminous LED Accent Bar
                                         div()
                                             .w_full()
                                             .flex()
                                             .justify_center()
                                             .child(
                                                 div()
-                                                    .w(px(56.0))
-                                                    .h(px(4.0))
+                                                    .w(px(54.0))
+                                                    .h(px(3.5))
                                                     .rounded_full()
                                                     .bg(rgb(accent_rgb)),
                                             ),
@@ -1151,17 +1179,19 @@ impl VeltDeckStudio {
                     })),
             )
             .child(
+                // Compact Live Activity Strip
                 div()
-                    .p_3()
+                    .px_4()
+                    .py_2()
                     .rounded(px(14.0))
                     .bg(rgb(pal.panel))
                     .border_1()
-                    .border_color(rgba(0xFFFFFF12))
+                    .border_color(rgba(0xFFFFFF10))
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(section_title("ЖИВОЙ ЖУРНАЛ СОБЫТИЙ"))
-                    .children(activity.into_iter().take(4).map(|entry| {
+                    .child(section_title("ЖИВОЙ ЖУРНАЛ"))
+                    .children(activity.into_iter().take(3).map(|entry| {
                         div()
                             .flex()
                             .items_center()
@@ -1198,15 +1228,15 @@ impl VeltDeckStudio {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         div()
-            .w(px(360.0))
+            .w(px(368.0))
             .h_full()
             .bg(rgb(pal.panel))
             .border_l_1()
-            .border_color(rgba(0xFFFFFF12))
+            .border_color(rgba(0xFFFFFF10))
             .p_4()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap_3()
             .child(
                 div()
                     .p(px(4.0))
@@ -1240,13 +1270,13 @@ impl VeltDeckStudio {
             .rounded(px(9.0))
             .cursor_pointer()
             .bg(if active {
-                rgb(pal.key_selected)
+                rgb(pal.key_sel_top)
             } else {
                 rgba(0x00000000)
             })
             .border_1()
             .border_color(if active {
-                rgba(0xFFFFFF1C)
+                rgb(pal.accent)
             } else {
                 rgba(0xFFFFFF00)
             })
@@ -1288,6 +1318,8 @@ impl VeltDeckStudio {
             DraftActionKind::Obs,
             DraftActionKind::Sound,
         ];
+        let accent_u32 = parse_hex_color(&self.draft_accent).unwrap_or(pal.accent);
+        let preview_title = self.label_input.read(cx).value().to_string();
 
         div()
             .flex_1()
@@ -1300,13 +1332,115 @@ impl VeltDeckStudio {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(field_block("Название", Input::new(&self.label_input)))
+                    .child(
+                        // Selected Keycap Live Preview Header
+                        div()
+                            .p_3()
+                            .rounded(px(14.0))
+                            .bg(linear_gradient(
+                                180.,
+                                linear_color_stop(rgb(pal.key_top), 0.),
+                                linear_color_stop(rgb(pal.key_bot), 1.),
+                            ))
+                            .border_1()
+                            .border_color(rgb(accent_u32))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_3()
+                                    .child(render_icon_element(&self.draft_icon, 44.0))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .font_semibold()
+                                                    .text_color(rgb(0xF8FAFC))
+                                                    .child(if preview_title.is_empty() {
+                                                        "Клавиша".into()
+                                                    } else {
+                                                        preview_title
+                                                    }),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(rgb(0x94A3B8))
+                                                    .child(format!("Тип: {}", self.draft_kind.label())),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_1()
+                                    .child(
+                                        smoked_button("btn-mv-l", "←", px(26.0)).on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.move_selected_button(-1, cx);
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        smoked_button("btn-mv-r", "→", px(26.0)).on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.move_selected_button(1, cx);
+                                            }),
+                                        ),
+                                    ),
+                            ),
+                    )
                     .child(
                         div()
                             .flex()
                             .gap_2()
-                            .child(div().w(px(96.0)).child(field_block("Иконка", Input::new(&self.icon_input))))
-                            .child(div().flex_1().child(field_block("Бейдж", Input::new(&self.badge_input)))),
+                            .child(div().flex_1().child(field_block("Название", Input::new(&self.label_input))))
+                            .child(div().w(px(108.0)).child(field_block("Бейдж", Input::new(&self.badge_input)))),
+                    )
+                    .child(
+                        // 12-Icon Nano Banana Visual Picker
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(section_title("3D ИКОНКА (NANO BANANA PACK)"))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .children(ICON_CATALOG.iter().map(|(key, _label)| {
+                                        let active = self.draft_icon.eq_ignore_ascii_case(key);
+                                        let key_owned = (*key).to_string();
+                                        div()
+                                            .id(SharedString::from(format!("pick-icon-{key}")))
+                                            .p(px(4.0))
+                                            .rounded(px(10.0))
+                                            .cursor_pointer()
+                                            .bg(if active {
+                                                rgb(pal.key_sel_top)
+                                            } else {
+                                                rgb(pal.key_bot)
+                                            })
+                                            .border_1()
+                                            .border_color(if active {
+                                                rgb(accent_u32)
+                                            } else {
+                                                rgba(0xFFFFFF12)
+                                            })
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.draft_icon = key_owned.clone();
+                                                cx.notify();
+                                            }))
+                                            .child(render_icon_element(key, 36.0))
+                                    })),
+                            ),
                     )
                     .child(
                         div()
@@ -1328,9 +1462,9 @@ impl VeltDeckStudio {
                                             .rounded(px(8.0))
                                             .cursor_pointer()
                                             .bg(if active {
-                                                rgb(pal.key_selected)
+                                                rgb(pal.key_sel_top)
                                             } else {
-                                                rgb(pal.key)
+                                                rgb(pal.key_bot)
                                             })
                                             .border_1()
                                             .border_color(if active {
@@ -1363,15 +1497,15 @@ impl VeltDeckStudio {
                                 div()
                                     .text_xs()
                                     .text_color(rgb(0x64748B))
-                                    .child(format!("Подсказка: {}", self.draft_kind.target_hint())),
+                                    .child(self.draft_kind.target_hint()),
                             ),
                     )
                     .child(
                         div()
                             .flex()
                             .flex_col()
-                            .gap_2()
-                            .child(section_title("ЦВЕТ LED-ПОДСВЕТКИ"))
+                            .gap_1()
+                            .child(section_title("ЦВЕТ LED-СВЕЧЕНИЯ"))
                             .child(
                                 div()
                                     .flex()
@@ -1383,7 +1517,7 @@ impl VeltDeckStudio {
                                         let hex_owned = (*hex).to_string();
                                         div()
                                             .id(SharedString::from(format!("swatch-{hex}")))
-                                            .size(px(28.0))
+                                            .size(px(26.0))
                                             .rounded_full()
                                             .cursor_pointer()
                                             .bg(rgb(color_u32))
@@ -1399,52 +1533,27 @@ impl VeltDeckStudio {
                                             }))
                                     })),
                             ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(section_title("ПОЗИЦИЯ В СЕТКЕ"))
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap_1()
-                                    .child(
-                                        Button::new("btn-move-left")
-                                            .xsmall()
-                                            .label("← Влево")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.move_selected_button(-1, cx);
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("btn-move-right")
-                                            .xsmall()
-                                            .label("Вправо →")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.move_selected_button(1, cx);
-                                            })),
-                                    ),
-                            ),
                     ),
             )
             .child(
                 div()
                     .pt_3()
                     .border_t_1()
-                    .border_color(rgba(0xFFFFFF12))
+                    .border_color(rgba(0xFFFFFF10))
                     .flex()
                     .flex_col()
                     .gap_2()
                     .child(
-                        Button::new("btn-save-key")
-                            .primary()
-                            .label("Сохранить и обновить Android")
-                            .icon(IconName::Check)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.save_selected_button(cx);
-                            })),
+                        gradient_button(
+                            "btn-save-key",
+                            "Сохранить и обновить Android",
+                            pal.accent,
+                            pal.accent_2,
+                            px(36.0),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save_selected_button(cx);
+                        })),
                     )
                     .child(
                         div()
@@ -1452,19 +1561,20 @@ impl VeltDeckStudio {
                             .gap_2()
                             .child(
                                 div().flex_1().child(
-                                    Button::new("btn-test-selected")
-                                        .small()
-                                        .label("Тест на ПК")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.test_trigger(selected_id.clone(), cx);
-                                        })),
+                                    gradient_button(
+                                        "btn-test-selected",
+                                        "▶ Тест на ПК",
+                                        0x059669,
+                                        0x10B981,
+                                        px(32.0),
+                                    )
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.test_trigger(selected_id.clone(), cx);
+                                    })),
                                 ),
                             )
                             .child(
-                                Button::new("btn-delete-selected")
-                                    .danger()
-                                    .small()
-                                    .label("Удалить")
+                                danger_button("btn-delete-selected", "Удалить", px(32.0))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.delete_selected_button(window, cx);
                                     })),
@@ -1491,37 +1601,82 @@ impl VeltDeckStudio {
                 div()
                     .p_3()
                     .rounded(px(14.0))
-                    .bg(rgb(pal.key))
+                    .bg(rgb(pal.key_bot))
                     .border_1()
                     .border_color(rgba(0xFFFFFF12))
                     .flex()
                     .flex_col()
                     .items_center()
                     .gap_2()
-                    .child(section_title("ПОДКЛЮЧЕНИЕ ПО WI-FI (QR)"))
+                    .child(section_title("ПОДКЛЮЧЕНИЕ ПО WI-FI / LAN (QR)"))
                     .when_some(qr, |el, matrix| el.child(render_qr_code(&matrix)))
                     .child(
                         div()
-                            .px_2()
+                            .px_3()
                             .py_1()
                             .rounded(px(8.0))
                             .bg(rgb(pal.bg))
+                            .border_1()
+                            .border_color(rgba(0xFFFFFF12))
                             .text_xs()
                             .text_color(rgb(0x93C5FD))
                             .child(conn.wifi_url.clone()),
                     )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(0x7C8296))
-                            .child("Наведи камеру Android → «Добавить на экран Домой»"),
-                    ),
+                    .when(!conn.lan_candidates.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .w_full()
+                                .pt_1()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(section_title("СЕТЕВОЙ АДАПТЕР ПК"))
+                                .children(conn.lan_candidates.iter().take(4).map(|cand| {
+                                    let active = conn.wifi_ip.as_deref() == Some(cand.ip.as_str());
+                                    let ip_click = cand.ip.clone();
+                                    let tag = if cand.is_vpn_or_virtual {
+                                        format!("{} · {} (VPN)", cand.iface, cand.ip)
+                                    } else {
+                                        format!("{} · {}", cand.iface, cand.ip)
+                                    };
+                                    div()
+                                        .id(SharedString::from(format!("lan-{}", cand.ip)))
+                                        .px_2()
+                                        .py(px(4.0))
+                                        .rounded(px(7.0))
+                                        .cursor_pointer()
+                                        .bg(if active {
+                                            rgb(pal.key_sel_top)
+                                        } else {
+                                            rgb(pal.bg)
+                                        })
+                                        .border_1()
+                                        .border_color(if active {
+                                            rgb(0x10B981)
+                                        } else {
+                                            rgba(0xFFFFFF10)
+                                        })
+                                        .text_xs()
+                                        .text_color(if active {
+                                            rgb(0xA7F3D0)
+                                        } else if cand.is_vpn_or_virtual {
+                                            rgb(0x64748B)
+                                        } else {
+                                            rgb(0xCBD5E1)
+                                        })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.set_preferred_ip(ip_click.clone(), cx);
+                                        }))
+                                        .child(tag)
+                                })),
+                        )
+                    }),
             )
             .child(
                 div()
                     .p_3()
                     .rounded(px(14.0))
-                    .bg(rgb(pal.key))
+                    .bg(rgb(pal.key_bot))
                     .border_1()
                     .border_color(if conn.usb_bridge_active {
                         rgba(0x10B98166)
@@ -1544,33 +1699,29 @@ impl VeltDeckStudio {
                     )
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(rgb(0x64748B))
-                            .child(format!(
-                                "Адрес по USB: {} (нативный Wake Lock)",
-                                conn.usb_url
-                            )),
-                    )
-                    .child(
-                        div()
                             .flex()
                             .gap_2()
                             .child(
-                                Button::new("btn-usb-bridge")
-                                    .small()
-                                    .label("Пробросить USB")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.trigger_usb_bridge(false, cx);
-                                    })),
+                                div().flex_1().child(
+                                    smoked_button("btn-usb-bridge", "Пробросить USB", px(32.0))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.trigger_usb_bridge(false, cx);
+                                        })),
+                                ),
                             )
                             .child(
-                                Button::new("btn-usb-launch")
-                                    .primary()
-                                    .small()
-                                    .label("Открыть на Android")
+                                div().flex_1().child(
+                                    gradient_button(
+                                        "btn-usb-launch",
+                                        "Открыть на Android",
+                                        0x059669,
+                                        0x10B981,
+                                        px(32.0),
+                                    )
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.trigger_usb_bridge(true, cx);
                                     })),
+                                ),
                             ),
                     ),
             )
@@ -1579,11 +1730,8 @@ impl VeltDeckStudio {
                     .text_xs()
                     .text_color(rgb(0x64748B))
                     .child(format!(
-                        "Конфиг: {} · Порт: {} · OBS: {}:{}",
-                        self.hub.config_path.display(),
-                        cfg.port,
-                        cfg.obs.host,
-                        cfg.obs.port
+                        "Порт: {} · OBS: {}:{}",
+                        cfg.port, cfg.obs.host, cfg.obs.port
                     )),
             )
     }
@@ -1599,7 +1747,7 @@ impl Render for VeltDeckStudio {
             .text_color(rgb(0xF4F5F8))
             .flex()
             .flex_col()
-            .child(self.render_header(&cfg, pal, cx))
+            .child(self.render_titlebar(&cfg, pal, cx))
             .child(
                 div()
                     .flex_1()
@@ -1611,6 +1759,99 @@ impl Render for VeltDeckStudio {
                     .child(self.render_right_panel(&cfg, pal, cx)),
             )
     }
+}
+
+fn render_icon_element(icon_key: &str, size_px: f32) -> impl IntoElement {
+    if let Some(image) = icons::gpui_image(icon_key) {
+        img(image)
+            .size(px(size_px))
+            .rounded(px((size_px * 0.22).max(4.0)))
+            .object_fit(ObjectFit::Cover)
+            .into_any_element()
+    } else {
+        div()
+            .size(px(size_px))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_lg()
+            .child(icon_key.to_string())
+            .into_any_element()
+    }
+}
+
+fn smoked_button(id: &'static str, label: &'static str, height: gpui_kit::Pixels) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id(id)
+        .h(height)
+        .px_3()
+        .rounded(px(9.0))
+        .cursor_pointer()
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(rgb(0x1C2030), 0.),
+            linear_color_stop(rgb(0x131622), 1.),
+        ))
+        .border_1()
+        .border_color(rgba(0xFFFFFF1A))
+        .hover(|s| s.border_color(rgba(0xFFFFFF35)))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_xs()
+        .font_semibold()
+        .text_color(rgb(0xE2E8F0))
+        .child(label)
+}
+
+fn gradient_button(
+    id: &'static str,
+    label: &'static str,
+    c1: u32,
+    c2: u32,
+    height: gpui_kit::Pixels,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id(id)
+        .h(height)
+        .px_3()
+        .rounded(px(10.0))
+        .cursor_pointer()
+        .bg(linear_gradient(
+            135.,
+            linear_color_stop(rgb(c1), 0.),
+            linear_color_stop(rgb(c2), 1.),
+        ))
+        .border_1()
+        .border_color(rgba(0xFFFFFF30))
+        .hover(|s| s.opacity(0.92))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_xs()
+        .font_semibold()
+        .text_color(rgb(0xFFFFFF))
+        .child(label)
+}
+
+fn danger_button(id: &'static str, label: &'static str, height: gpui_kit::Pixels) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id(id)
+        .h(height)
+        .px_3()
+        .rounded(px(10.0))
+        .cursor_pointer()
+        .bg(rgba(0xEF444422))
+        .border_1()
+        .border_color(rgba(0xEF444466))
+        .hover(|s| s.bg(rgba(0xEF444438)))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_xs()
+        .font_semibold()
+        .text_color(rgb(0xFCA5A5))
+        .child(label)
 }
 
 fn section_title(text: &'static str) -> impl IntoElement {
@@ -1638,23 +1879,23 @@ fn field_block(label: &'static str, input: impl IntoElement) -> impl IntoElement
 
 fn status_pill(dot_rgb: u32, text: String) -> impl IntoElement {
     div()
-        .px_3()
-        .py_1()
+        .px_2()
+        .py(px(3.0))
         .rounded_full()
-        .bg(rgba(0xFFFFFF0A))
+        .bg(rgba(0xFFFFFF08))
         .border_1()
         .border_color(rgba(0xFFFFFF14))
         .flex()
         .items_center()
         .gap_2()
-        .child(div().size(px(8.0)).rounded_full().bg(rgb(dot_rgb)))
-        .child(div().text_xs().text_color(rgb(0xE2E8F0)).child(text))
+        .child(div().size(px(7.0)).rounded_full().bg(rgb(dot_rgb)))
+        .child(div().text_xs().text_color(rgb(0xCBD5E1)).child(text))
 }
 
 fn render_qr_code(matrix: &QrMatrix) -> impl IntoElement {
-    let cell_px = (176.0 / matrix.size as f32).floor().max(4.0);
+    let cell_px = (164.0 / matrix.size as f32).floor().max(4.0);
     div()
-        .p(px(10.0))
+        .p(px(9.0))
         .rounded(px(14.0))
         .bg(rgb(0xFFFFFF))
         .flex()
@@ -1665,11 +1906,7 @@ fn render_qr_code(matrix: &QrMatrix) -> impl IntoElement {
                 div()
                     .w(px(cell_px))
                     .h(px(cell_px))
-                    .bg(if dark {
-                        rgb(0x090A0E)
-                    } else {
-                        rgb(0xFFFFFF)
-                    })
+                    .bg(if dark { rgb(0x090A0E) } else { rgb(0xFFFFFF) })
             }))
         }))
 }

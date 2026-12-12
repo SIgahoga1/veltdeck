@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.VeltDeck" parent="Theme.AppCompat.NoActionBar">
+    <style name="Theme.VeltDeck" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">#050507</item>
         <item name="android:statusBarColor">#050507</item>
         <item name="android:navigationBarColor">#050507</item>

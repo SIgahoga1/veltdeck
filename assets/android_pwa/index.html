@@ -3,24 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#050507" />
+  <meta name="theme-color" content="#040508" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/icons/logo.png" type="image/png" />
   <title>VeltDeck</title>
   <style>
     :root {
-      --bg: #050507;
-      --glow: rgba(124, 58, 237, 0.16);
-      --bar-bg: rgba(16, 18, 25, 0.88);
-      --key-top: #171A24;
-      --key-bottom: #0D0F16;
-      --border: rgba(255, 255, 255, 0.085);
-      --border-hi: rgba(255, 255, 255, 0.18);
-      --text: #F4F5F8;
-      --muted: #7C8296;
+      --bg: #040508;
+      --glow: rgba(99, 102, 241, 0.20);
+      --pill-bg: rgba(16, 18, 28, 0.86);
+      --key-top: #181C2B;
+      --key-bottom: #0D0F18;
+      --border: rgba(255, 255, 255, 0.10);
+      --border-hi: rgba(255, 255, 255, 0.22);
+      --text: #F8FAFC;
+      --muted: #8892AA;
       --ok: #10B981;
       --warn: #F59E0B;
       --err: #EF4444;
@@ -31,220 +31,238 @@
     }
 
     html[data-theme="cyber_amber"] {
-      --bg: #070605;
-      --glow: rgba(245, 158, 11, 0.18);
-      --bar-bg: rgba(22, 18, 14, 0.9);
-      --key-top: #1E1914;
-      --key-bottom: #120F0C;
-      --border: rgba(251, 191, 36, 0.12);
-      --border-hi: rgba(251, 191, 36, 0.28);
+      --bg: #060504;
+      --glow: rgba(245, 158, 11, 0.20);
+      --pill-bg: rgba(24, 19, 14, 0.90);
+      --key-top: #211B14;
+      --key-bottom: #120E0A;
+      --border: rgba(251, 191, 36, 0.14);
+      --border-hi: rgba(251, 191, 36, 0.32);
       --text: #FEF3C7;
-      --muted: #A8967B;
+      --muted: #B59F80;
     }
 
     html[data-theme="arctic_glass"] {
-      --bg: #060A12;
-      --glow: rgba(56, 189, 248, 0.18);
-      --bar-bg: rgba(14, 24, 40, 0.88);
-      --key-top: #152236;
-      --key-bottom: #0B1320;
-      --border: rgba(125, 211, 252, 0.14);
-      --border-hi: rgba(125, 211, 252, 0.3);
+      --bg: #040810;
+      --glow: rgba(56, 189, 248, 0.22);
+      --pill-bg: rgba(14, 24, 42, 0.88);
+      --key-top: #16263E;
+      --key-bottom: #0B1424;
+      --border: rgba(125, 211, 252, 0.16);
+      --border-hi: rgba(125, 211, 252, 0.34);
       --text: #F0F9FF;
-      --muted: #7DA2BF;
+      --muted: #84A8C7;
     }
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-      -webkit-user-select: none;
-    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: var(--bg);
-      color: var(--text);
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
       touch-action: manipulation;
     }
 
     .app {
-      display: flex;
-      flex-direction: column;
-      width: 100%;
-      height: 100%;
-      padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
-      gap: 10px;
+      display: flex; flex-direction: column; width: 100%; height: 100%;
+      padding: calc(12px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left));
+      gap: 12px;
       background:
-        radial-gradient(125% 55% at 50% -10%, var(--glow), transparent 65%),
+        radial-gradient(120% 50% at 50% -12%, var(--glow), transparent 64%),
         var(--bg);
-      transition: filter 0.35s ease, background 0.3s ease;
+      transition: filter 0.35s ease;
     }
+    .app.dimmed { filter: brightness(0.40); }
 
-    .app.dimmed { filter: brightness(0.42); }
-
+    /* Minimal Floating Status Pills (Matches v0.3 Concept) */
     .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 16px;
-      background: var(--bar-bg);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(12px);
-      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-shrink: 0;
     }
 
-    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .status-pill {
+      appearance: none;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 13px; border-radius: 999px;
+      background: var(--pill-bg); border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      color: var(--text); cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 6px 18px rgba(0,0,0,0.45);
+    }
 
     .pulse-dot {
-      width: 9px; height: 9px; border-radius: 50%;
+      width: 8px; height: 8px; border-radius: 50%;
       background: var(--warn); box-shadow: 0 0 10px var(--warn);
-      flex-shrink: 0; transition: background 0.25s, box-shadow 0.25s;
+      flex-shrink: 0; transition: all 0.25s;
     }
     .pulse-dot.connected { background: var(--ok); box-shadow: 0 0 12px var(--ok); }
     .pulse-dot.offline { background: var(--err); box-shadow: 0 0 12px var(--err); }
 
-    .conn-meta { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
-    .brand-title { font-size: 13px; font-weight: 700; letter-spacing: 0.03em; color: var(--text); }
     .conn-pill {
-      font-family: ui-monospace, "JetBrains Mono", "Cascadia Code", monospace;
-      font-size: 10px; color: var(--muted); letter-spacing: 0.04em;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-family: ui-monospace, "JetBrains Mono", monospace;
+      font-size: 11px; font-weight: 600; color: var(--text); letter-spacing: 0.03em;
     }
 
-    .controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .controls { display: flex; align-items: center; gap: 6px; }
 
-    .ctrl-btn {
+    .ctrl-pill {
       appearance: none; border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.04); color: var(--muted);
-      border-radius: 11px; padding: 7px 10px; font-size: 11px; font-weight: 600;
-      display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+      background: var(--pill-bg); color: var(--muted);
+      border-radius: 999px; padding: 8px 13px; font-size: 11px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+      backdrop-filter: blur(14px);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 6px 18px rgba(0,0,0,0.45);
       transition: all 0.16s ease;
     }
-    .ctrl-btn:active { transform: scale(0.94); }
-    .ctrl-btn.active {
-      color: #ECFDF5; border-color: rgba(16, 185, 129, 0.55);
-      background: rgba(16, 185, 129, 0.16); box-shadow: 0 0 16px rgba(16, 185, 129, 0.22);
+    .ctrl-pill:active { transform: scale(0.94); }
+    .ctrl-pill.active {
+      color: #D1FAE5; border-color: rgba(16, 185, 129, 0.58);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.22), rgba(6, 95, 70, 0.22));
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.26), inset 0 1px 0 rgba(255,255,255,0.16);
     }
-    .ctrl-btn.rec-live {
-      color: #FEF2F2; border-color: rgba(239, 68, 68, 0.7);
-      background: rgba(239, 68, 68, 0.22); animation: recPulse 1.4s infinite;
+    .ctrl-pill.rec-live {
+      color: #FEF2F2; border-color: rgba(239, 68, 68, 0.78);
+      background: rgba(239, 68, 68, 0.24); animation: recPulse 1.4s infinite;
     }
     @keyframes recPulse {
       0%, 100% { box-shadow: 0 0 10px rgba(239, 68, 68, 0.35); }
-      50% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.85); }
+      50% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.9); }
     }
 
-    .workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 10px; }
+    .workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
 
+    /* Beveled 3D Glass Keycap Grid */
     .deck-grid {
       flex: 1; min-height: 0; display: grid;
       grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
       grid-auto-rows: minmax(0, 1fr);
-      gap: 10px;
+      gap: 12px;
     }
 
     .keycap {
       position: relative; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 6px;
-      padding: 12px 8px 16px; border-radius: 20px;
-      border: 1px solid var(--border);
+      align-items: center; justify-content: center; gap: 7px;
+      padding: 12px 8px 14px; border-radius: 22px;
+      border: 1px solid color-mix(in srgb, var(--accent, #6366F1) 34%, rgba(255,255,255,0.12));
       background:
-        radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.065), transparent 55%),
+        radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 55%),
         linear-gradient(180deg, var(--key-top) 0%, var(--key-bottom) 100%);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 8px 20px rgba(0, 0, 0, 0.55);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 -3px 8px rgba(0, 0, 0, 0.55),
+        0 10px 22px rgba(0, 0, 0, 0.65),
+        0 0 20px color-mix(in srgb, var(--accent, #6366F1) 16%, transparent);
       color: var(--text); overflow: hidden; cursor: pointer;
       transition: transform 0.09s cubic-bezier(0.2, 0.9, 0.3, 1), border-color 0.16s, box-shadow 0.16s;
     }
 
     .keycap::before {
       content: ""; position: absolute; inset: 0;
-      background: radial-gradient(circle at 50% 105%, var(--accent, #7C3AED), transparent 62%);
-      opacity: 0.17; transition: opacity 0.18s ease; pointer-events: none;
+      background: radial-gradient(circle at 50% 52%, color-mix(in srgb, var(--accent, #6366F1) 34%, transparent), transparent 68%);
+      opacity: 0.55; transition: opacity 0.18s ease; pointer-events: none;
     }
 
     .keycap::after {
-      content: ""; position: absolute; left: 24%; right: 24%; bottom: 7px;
-      height: 3.5px; border-radius: 99px;
-      background: var(--accent, #7C3AED); box-shadow: 0 0 14px var(--accent, #7C3AED);
-      opacity: 0.92; transition: all 0.16s ease;
+      content: ""; position: absolute; left: 26%; right: 26%; bottom: 7px;
+      height: 3px; border-radius: 99px;
+      background: var(--accent, #6366F1);
+      box-shadow: 0 0 14px var(--accent, #6366F1);
+      opacity: 0.95; transition: all 0.16s ease;
     }
 
     .keycap.pressed {
-      transform: scale(0.945) translateY(2px);
-      border-color: var(--accent, #7C3AED);
-      box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65), 0 0 24px color-mix(in srgb, var(--accent, #7C3AED) 44%, transparent);
+      transform: scale(0.94) translateY(2px);
+      border-color: var(--accent, #6366F1);
+      box-shadow:
+        inset 0 3px 12px rgba(0, 0, 0, 0.75),
+        0 0 28px color-mix(in srgb, var(--accent, #6366F1) 52%, transparent);
     }
-    .keycap.pressed::before { opacity: 0.38; }
-    .keycap.pressed::after { left: 14%; right: 14%; box-shadow: 0 0 22px var(--accent, #7C3AED); }
-    .keycap.flash-ok { border-color: rgba(16, 185, 129, 0.82); }
-    .keycap.flash-err { border-color: rgba(239, 68, 68, 0.85); }
-    .keycap.recording { border-color: rgba(239, 68, 68, 0.85); animation: recPulse 1.3s infinite; }
+    .keycap.pressed::before { opacity: 0.9; }
+    .keycap.pressed::after { left: 14%; right: 14%; box-shadow: 0 0 22px var(--accent, #6366F1); }
+    .keycap.flash-ok { border-color: rgba(16, 185, 129, 0.9); }
+    .keycap.flash-err { border-color: rgba(239, 68, 68, 0.9); }
+    .keycap.recording { border-color: rgba(239, 68, 68, 0.9); animation: recPulse 1.3s infinite; }
 
     .key-badge {
-      position: absolute; top: 9px; right: 10px;
+      position: absolute; top: 8px; right: 9px;
       font-family: ui-monospace, "JetBrains Mono", monospace;
-      font-size: 9px; font-weight: 700; letter-spacing: 0.05em;
-      color: rgba(244, 245, 248, 0.6); background: rgba(0, 0, 0, 0.35);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 2px 6px; border-radius: 7px; max-width: 72%;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 8.5px; font-weight: 700; letter-spacing: 0.05em;
+      color: rgba(244, 245, 248, 0.65); background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      padding: 2px 5px; border-radius: 6px; z-index: 2;
+      max-width: 72%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
 
-    .key-icon { font-size: clamp(24px, 6.2vw, 38px); line-height: 1; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45)); z-index: 1; }
+    .key-icon-wrap {
+      width: clamp(46px, 14vw, 68px);
+      height: clamp(46px, 14vw, 68px);
+      border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 1;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+      background: #090B12;
+    }
+
+    .key-icon-img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+
+    .key-icon-emoji {
+      font-size: clamp(24px, 6vw, 34px); line-height: 1;
+    }
+
     .key-label {
-      font-size: clamp(11px, 3vw, 14px); font-weight: 600; letter-spacing: 0.01em;
-      text-align: center; color: var(--text); z-index: 1; line-height: 1.15;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      font-size: clamp(11px, 2.9vw, 13px); font-weight: 600;
+      letter-spacing: 0.01em; text-align: center; color: var(--text); z-index: 1;
+      line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical; overflow: hidden;
     }
 
+    /* Floating Bottom Glass Pill Rail */
     .pages-bar {
-      display: flex; gap: 8px; padding: 6px; border-radius: 16px;
-      background: var(--bar-bg); border: 1px solid var(--border);
+      display: flex; gap: 6px; padding: 6px; border-radius: 999px;
+      background: var(--pill-bg); border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 10px 26px rgba(0,0,0,0.55);
       flex-shrink: 0; overflow-x: auto; scrollbar-width: none;
     }
     .pages-bar::-webkit-scrollbar { display: none; }
 
     .page-tab {
       flex: 1 0 auto; appearance: none; border: 1px solid transparent;
-      background: transparent; color: var(--muted); border-radius: 12px;
-      padding: 10px 14px; font-size: 12px; font-weight: 600;
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      background: transparent; color: var(--muted); border-radius: 999px;
+      padding: 9px 14px; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
       cursor: pointer; transition: all 0.16s ease; white-space: nowrap;
     }
+    .page-tab img { width: 18px; height: 18px; border-radius: 5px; object-fit: cover; }
     .page-tab.active {
       color: var(--text);
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
-      border-color: var(--border-hi);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      background: linear-gradient(180deg, rgba(99, 102, 241, 0.34), rgba(99, 102, 241, 0.14));
+      border-color: rgba(129, 140, 248, 0.55);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
     }
 
     .toast {
-      position: fixed; left: 50%; bottom: calc(74px + var(--safe-bottom));
+      position: fixed; left: 50%; bottom: calc(78px + var(--safe-bottom));
       transform: translateX(-50%) translateY(16px); opacity: 0; pointer-events: none;
-      background: rgba(18, 20, 28, 0.96); border: 1px solid var(--border-hi);
-      color: var(--text); padding: 9px 15px; border-radius: 999px;
-      font-size: 12px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      background: rgba(14, 17, 26, 0.96); border: 1px solid var(--border-hi);
+      color: var(--text); padding: 9px 16px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7);
       transition: opacity 0.18s ease, transform 0.18s ease; z-index: 50;
       max-width: 90vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-    .toast.err { border-color: rgba(239, 68, 68, 0.7); color: #FCA5A5; }
+    .toast.err { border-color: rgba(239, 68, 68, 0.75); color: #FCA5A5; }
 
     @media (orientation: landscape) and (max-height: 560px) {
       .app { padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(12px + var(--safe-left)); gap: 8px; }
-      .topbar { padding: 6px 10px; }
       .workspace { flex-direction: row-reverse; }
-      .pages-bar { flex-direction: column; width: 128px; overflow-y: auto; overflow-x: hidden; }
-      .page-tab { flex: 0 0 auto; justify-content: flex-start; padding: 10px; }
-      .key-icon { font-size: clamp(22px, 4.2vw, 32px); }
+      .pages-bar { flex-direction: column; width: 132px; border-radius: 20px; overflow-y: auto; overflow-x: hidden; }
+      .page-tab { flex: 0 0 auto; justify-content: flex-start; padding: 10px 12px; border-radius: 14px; }
+      .key-icon-wrap { width: clamp(36px, 8vw, 52px); height: clamp(36px, 8vw, 52px); border-radius: 12px; }
       .toast { bottom: calc(18px + var(--safe-bottom)); }
     }
   </style>
@@ -252,21 +270,18 @@
 <body>
   <div class="app" id="app">
     <header class="topbar">
-      <div class="brand">
+      <button class="status-pill" id="connBtn" type="button" title="Сменить подключение">
         <span class="pulse-dot" id="connDot"></span>
-        <div class="conn-meta">
-          <span class="brand-title" id="brandTitle">VeltDeck</span>
-          <span class="conn-pill" id="connPill">ПОДКЛЮЧЕНИЕ…</span>
-        </div>
-      </div>
+        <span class="conn-pill" id="connPill">ПОДКЛЮЧЕНИЕ…</span>
+      </button>
 
       <div class="controls">
-        <button class="ctrl-btn rec-live" id="recBadge" style="display:none" type="button">● OBS REC</button>
-        <button class="ctrl-btn" id="wakeBtn" type="button" title="Не выключать экран">
+        <button class="ctrl-pill rec-live" id="recBadge" style="display:none" type="button">● REC</button>
+        <button class="ctrl-pill" id="wakeBtn" type="button">
           <span>☀</span>
-          <span id="wakeLabel">Экран</span>
+          <span id="wakeLabel">Экран вкл</span>
         </button>
-        <button class="ctrl-btn" id="fsBtn" type="button" title="Во весь экран">⛶</button>
+        <button class="ctrl-pill" id="fsBtn" type="button" title="Во весь экран">⛶</button>
       </div>
     </header>
 
@@ -280,10 +295,15 @@
 
   <script>
     (() => {
+      const KNOWN_ICONS = new Set([
+        "logo","discord","youtube","clip","record","mic","screenshot",
+        "twitch","telegram","system","media","sound","folder"
+      ]);
+
       const appEl = document.getElementById("app");
+      const connBtn = document.getElementById("connBtn");
       const connDot = document.getElementById("connDot");
       const connPill = document.getElementById("connPill");
-      const brandTitle = document.getElementById("brandTitle");
       const deckGrid = document.getElementById("deckGrid");
       const pagesBar = document.getElementById("pagesBar");
       const wakeBtn = document.getElementById("wakeBtn");
@@ -309,6 +329,12 @@
       let fallbackKeepAwakeVideo = null;
       let idleTimer = null;
       let toastTimer = null;
+
+      connBtn.addEventListener("click", () => {
+        if (hasNativeAndroid && typeof window.AndroidBridge.openConnectionMenu === "function") {
+          window.AndroidBridge.openConnectionMenu();
+        }
+      });
 
       function vibrate(pattern) {
         if (config && config.haptics_enabled === false) return;
@@ -337,16 +363,12 @@
         if (fallbackKeepAwakeVideo) return true;
         try {
           const canvas = document.createElement("canvas");
-          canvas.width = 2;
-          canvas.height = 2;
+          canvas.width = 2; canvas.height = 2;
           const ctx = canvas.getContext("2d");
-          ctx.fillStyle = "#050507";
-          ctx.fillRect(0, 0, 2, 2);
+          ctx.fillStyle = "#040508"; ctx.fillRect(0, 0, 2, 2);
           if (typeof canvas.captureStream === "function") {
             const video = document.createElement("video");
-            video.muted = true;
-            video.playsInline = true;
-            video.loop = true;
+            video.muted = true; video.playsInline = true; video.loop = true;
             video.setAttribute("playsinline", "");
             video.style.cssText = "position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;bottom:0;right:0;";
             video.srcObject = canvas.captureStream(1);
@@ -362,11 +384,7 @@
 
       function stopHttpFallbackKeepAwake() {
         if (fallbackKeepAwakeVideo) {
-          try {
-            fallbackKeepAwakeVideo.pause();
-            fallbackKeepAwakeVideo.srcObject = null;
-            fallbackKeepAwakeVideo.remove();
-          } catch {}
+          try { fallbackKeepAwakeVideo.pause(); fallbackKeepAwakeVideo.srcObject = null; fallbackKeepAwakeVideo.remove(); } catch {}
           fallbackKeepAwakeVideo = null;
         }
       }
@@ -374,25 +392,19 @@
       async function syncKeepScreen(userTriggered = false) {
         localStorage.setItem("veltdeck_keep_screen", keepScreenWanted ? "true" : "false");
         wakeBtn.classList.toggle("active", keepScreenWanted);
-        wakeLabel.textContent = keepScreenWanted ? "Всегда вкл" : "Экран";
+        wakeLabel.textContent = keepScreenWanted ? "Экран вкл" : "Экран авто";
 
-        // Native VeltDeck Android APK OS-level FLAG_KEEP_SCREEN_ON
         if (hasNativeAndroid && typeof window.AndroidBridge.setKeepScreenOn === "function") {
           try {
             window.AndroidBridge.setKeepScreenOn(keepScreenWanted);
             resetIdleDimmer();
-            if (userTriggered) {
-              showToast(keepScreenWanted ? "Экран всегда включён (Android OS)" : "Режим «Всегда экран» выключен");
-            }
+            if (userTriggered) showToast(keepScreenWanted ? "Экран всегда включён (Android OS)" : "Автовыключение экрана включено");
             return;
           } catch {}
         }
 
         if (!keepScreenWanted) {
-          if (wakeLockSentinel) {
-            try { await wakeLockSentinel.release(); } catch {}
-            wakeLockSentinel = null;
-          }
+          if (wakeLockSentinel) { try { await wakeLockSentinel.release(); } catch {} wakeLockSentinel = null; }
           stopHttpFallbackKeepAwake();
           appEl.classList.remove("dimmed");
           clearTimeout(idleTimer);
@@ -401,7 +413,6 @@
         }
 
         resetIdleDimmer();
-
         if ("wakeLock" in navigator) {
           try {
             if (!wakeLockSentinel) {
@@ -414,9 +425,7 @@
         }
 
         const ok = startHttpFallbackKeepAwake();
-        if (userTriggered) {
-          showToast(ok ? "Экран всегда включён (Wi-Fi режим)" : "Для нативного Wake Lock используйте USB или APK");
-        }
+        if (userTriggered) showToast(ok ? "Экран всегда включён (Wi-Fi)" : "Используйте APK или USB для Wake Lock");
       }
 
       wakeBtn.addEventListener("click", () => {
@@ -431,9 +440,7 @@
 
       window.addEventListener("pointerdown", () => {
         resetIdleDimmer();
-        if (keepScreenWanted && !hasNativeAndroid && !wakeLockSentinel && !fallbackKeepAwakeVideo) {
-          syncKeepScreen(false);
-        }
+        if (keepScreenWanted && !hasNativeAndroid && !wakeLockSentinel && !fallbackKeepAwakeVideo) syncKeepScreen(false);
       }, { passive: true });
 
       if (hasNativeAndroid) {
@@ -442,15 +449,10 @@
         fsBtn.addEventListener("click", async () => {
           vibrate(10);
           try {
-            if (!document.fullscreenElement) {
-              await document.documentElement.requestFullscreen();
-              fsBtn.classList.add("active");
-            } else {
-              await document.exitFullscreen();
-              fsBtn.classList.remove("active");
-            }
+            if (!document.fullscreenElement) { await document.documentElement.requestFullscreen(); fsBtn.classList.add("active"); }
+            else { await document.exitFullscreen(); fsBtn.classList.remove("active"); }
           } catch {
-            showToast("Добавьте VeltDeck на главный экран для полноэкранного режима");
+            showToast("Добавьте VeltDeck на главный экран");
           }
         });
       }
@@ -465,7 +467,7 @@
           connDot.classList.add("offline");
           connPill.textContent = `${modeName} · ОФЛАЙН`;
         } else {
-          connPill.textContent = `${modeName} · ПОДКЛЮЧЕНИЕ…`;
+          connPill.textContent = `${modeName} · ПОДКЛ…`;
         }
       }
 
@@ -476,14 +478,25 @@
         return Math.max(2, Math.min(4, base));
       }
 
-      function applyTheme(themeId) {
-        document.documentElement.setAttribute("data-theme", themeId || "obsidian");
+      function iconHtml(iconKey) {
+        const k = String(iconKey || "").trim().toLowerCase();
+        if (KNOWN_ICONS.has(k)) {
+          return `<img class="key-icon-img" src="/icons/${k}.png" alt="" draggable="false" />`;
+        }
+        return `<span class="key-icon-emoji">${escapeHtml(iconKey || "⚡")}</span>`;
+      }
+
+      function tabIconHtml(iconKey) {
+        const k = String(iconKey || "").trim().toLowerCase();
+        if (KNOWN_ICONS.has(k)) {
+          return `<img src="/icons/${k}.png" alt="" draggable="false" />`;
+        }
+        return `<span>${escapeHtml(iconKey || "•")}</span>`;
       }
 
       function renderDeck() {
         if (!config || !config.pages || config.pages.length === 0) return;
-        applyTheme(config.theme || "obsidian");
-        brandTitle.textContent = config.app_name || "VeltDeck";
+        document.documentElement.setAttribute("data-theme", config.theme || "obsidian");
         recBadge.style.display = obsRecording ? "inline-flex" : "none";
 
         if (activePageIdx >= config.pages.length) activePageIdx = 0;
@@ -494,12 +507,8 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "page-tab" + (idx === activePageIdx ? " active" : "");
-          btn.innerHTML = `<span>${escapeHtml(p.icon || "•")}</span><span>${escapeHtml(p.name)}</span>`;
-          btn.addEventListener("click", () => {
-            vibrate(8);
-            activePageIdx = idx;
-            renderDeck();
-          });
+          btn.innerHTML = `${tabIconHtml(p.icon)}<span>${escapeHtml(p.name)}</span>`;
+          btn.addEventListener("click", () => { vibrate(8); activePageIdx = idx; renderDeck(); });
           pagesBar.appendChild(btn);
         });
 
@@ -511,14 +520,14 @@
           el.type = "button";
           el.className = "keycap";
           el.dataset.id = btnData.id;
-          el.style.setProperty("--accent", btnData.accent || "#7C3AED");
+          el.style.setProperty("--accent", btnData.accent || "#6366F1");
 
           const isObsRecButton = btnData.action && btnData.action.type === "obs" && btnData.action.action === "toggle_record";
           if (obsRecording && isObsRecButton) el.classList.add("recording");
 
           el.innerHTML = `
             <span class="key-badge">${escapeHtml(obsRecording && isObsRecButton ? "● REC" : (btnData.badge || ""))}</span>
-            <span class="key-icon">${escapeHtml(btnData.icon || "⚡")}</span>
+            <div class="key-icon-wrap">${iconHtml(btnData.icon)}</div>
             <span class="key-label">${escapeHtml(btnData.label)}</span>
           `;
 

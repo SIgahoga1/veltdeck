@@ -1,4 +1,5 @@
 /target
+/dist
 Cargo.lock
 deck.toml
 **/*.rs.bk

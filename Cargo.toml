@@ -1,6 +1,6 @@
 [package]
 name = "veltdeck"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "VeltDeck — Tactile 120 FPS Rust + GPUI Stream Deck Studio & OLED Android Controller"
 license = "MIT"
