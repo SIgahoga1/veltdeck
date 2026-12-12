@@ -1,0 +1,10 @@
+/target
+Cargo.lock
+deck.toml
+**/*.rs.bk
+*.pdb
+.DS_Store
+Thumbs.db
+android/.gradle/
+android/local.properties
+android/app/build/

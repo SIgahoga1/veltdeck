@@ -1,0 +1,28 @@
+[package]
+name = "veltdeck"
+version = "0.2.0"
+edition = "2024"
+description = "VeltDeck — Tactile 120 FPS Rust + GPUI Stream Deck Studio & OLED Android Controller"
+license = "MIT"
+
+[dependencies]
+gpui-kit = "0.13.0"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+axum = { version = "0.8", features = ["ws", "json"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+enigo = "0.6"
+open = "5"
+qrcode = { version = "0.15", default-features = false }
+local-ip-address = "0.6"
+obws = "0.15"
+rodio = { version = "0.20", default-features = false, features = ["wav", "mp3", "vorbis", "flac"] }
+anyhow = "1"
+chrono = "0.4"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
