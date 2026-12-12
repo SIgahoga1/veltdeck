@@ -1,57 +1,49 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="obsidian">
+<html lang="ru" data-theme="dark" data-density="normal">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#040508" />
+  <meta name="theme-color" content="#0F1014" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" href="/icons/logo.png" type="image/png" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <title>VeltDeck</title>
   <style>
     :root {
-      --bg: #040508;
-      --glow: rgba(99, 102, 241, 0.20);
-      --pill-bg: rgba(16, 18, 28, 0.86);
-      --key-top: #181C2B;
-      --key-bottom: #0D0F18;
-      --border: rgba(255, 255, 255, 0.10);
-      --border-hi: rgba(255, 255, 255, 0.22);
-      --text: #F8FAFC;
-      --muted: #8892AA;
+      --bg: #0F1014;
+      --surface: #16181E;
+      --card: #1C1F26;
+      --card-pressed: #252933;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #F3F4F6;
+      --muted: #8B90A0;
+      --accent: #5E6AD2;
       --ok: #10B981;
+      --danger: #EF4444;
       --warn: #F59E0B;
-      --err: #EF4444;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-left: env(safe-area-inset-left, 0px);
       --safe-right: env(safe-area-inset-right, 0px);
     }
 
-    html[data-theme="cyber_amber"] {
-      --bg: #060504;
-      --glow: rgba(245, 158, 11, 0.20);
-      --pill-bg: rgba(24, 19, 14, 0.90);
-      --key-top: #211B14;
-      --key-bottom: #120E0A;
-      --border: rgba(251, 191, 36, 0.14);
-      --border-hi: rgba(251, 191, 36, 0.32);
-      --text: #FEF3C7;
-      --muted: #B59F80;
-    }
-
-    html[data-theme="arctic_glass"] {
-      --bg: #040810;
-      --glow: rgba(56, 189, 248, 0.22);
-      --pill-bg: rgba(14, 24, 42, 0.88);
-      --key-top: #16263E;
-      --key-bottom: #0B1424;
-      --border: rgba(125, 211, 252, 0.16);
-      --border-hi: rgba(125, 211, 252, 0.34);
-      --text: #F0F9FF;
-      --muted: #84A8C7;
+    html[data-theme="light"] {
+      --bg: #F4F5F7;
+      --surface: #FFFFFF;
+      --card: #FFFFFF;
+      --card-pressed: #ECEFF4;
+      --border: rgba(15, 23, 42, 0.08);
+      --border-strong: rgba(15, 23, 42, 0.15);
+      --text: #111827;
+      --muted: #6B7280;
+      --accent: #4F46E5;
+      --ok: #059669;
+      --danger: #DC2626;
+      --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
@@ -65,281 +57,441 @@
 
     .app {
       display: flex; flex-direction: column; width: 100%; height: 100%;
-      padding: calc(12px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left));
-      gap: 12px;
-      background:
-        radial-gradient(120% 50% at 50% -12%, var(--glow), transparent 64%),
-        var(--bg);
-      transition: filter 0.35s ease;
+      padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+      gap: 10px; background: var(--bg); transition: filter 0.35s ease, background 0.2s ease;
     }
-    .app.dimmed { filter: brightness(0.40); }
+    .app.dimmed { filter: brightness(0.42); }
 
-    /* Minimal Floating Status Pills (Matches v0.3 Concept) */
+    /* Calm Minimal Header */
     .topbar {
       display: flex; align-items: center; justify-content: space-between;
       gap: 8px; flex-shrink: 0;
     }
 
-    .status-pill {
-      appearance: none;
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 8px 13px; border-radius: 999px;
-      background: var(--pill-bg); border: 1px solid var(--border);
-      backdrop-filter: blur(14px);
-      color: var(--text); cursor: pointer;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 6px 18px rgba(0,0,0,0.45);
-    }
-
-    .pulse-dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: var(--warn); box-shadow: 0 0 10px var(--warn);
-      flex-shrink: 0; transition: all 0.25s;
-    }
-    .pulse-dot.connected { background: var(--ok); box-shadow: 0 0 12px var(--ok); }
-    .pulse-dot.offline { background: var(--err); box-shadow: 0 0 12px var(--err); }
-
-    .conn-pill {
-      font-family: ui-monospace, "JetBrains Mono", monospace;
-      font-size: 11px; font-weight: 600; color: var(--text); letter-spacing: 0.03em;
-    }
-
-    .controls { display: flex; align-items: center; gap: 6px; }
-
-    .ctrl-pill {
+    .conn-chip {
       appearance: none; border: 1px solid var(--border);
-      background: var(--pill-bg); color: var(--muted);
-      border-radius: 999px; padding: 8px 13px; font-size: 11px; font-weight: 600;
-      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-      backdrop-filter: blur(14px);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 6px 18px rgba(0,0,0,0.45);
-      transition: all 0.16s ease;
-    }
-    .ctrl-pill:active { transform: scale(0.94); }
-    .ctrl-pill.active {
-      color: #D1FAE5; border-color: rgba(16, 185, 129, 0.58);
-      background: linear-gradient(180deg, rgba(16, 185, 129, 0.22), rgba(6, 95, 70, 0.22));
-      box-shadow: 0 0 18px rgba(16, 185, 129, 0.26), inset 0 1px 0 rgba(255,255,255,0.16);
-    }
-    .ctrl-pill.rec-live {
-      color: #FEF2F2; border-color: rgba(239, 68, 68, 0.78);
-      background: rgba(239, 68, 68, 0.24); animation: recPulse 1.4s infinite;
-    }
-    @keyframes recPulse {
-      0%, 100% { box-shadow: 0 0 10px rgba(239, 68, 68, 0.35); }
-      50% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.9); }
+      background: var(--surface); color: var(--text);
+      border-radius: 12px; padding: 7px 11px;
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      box-shadow: var(--shadow);
     }
 
-    .workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--warn); flex-shrink: 0;
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--danger); }
 
-    /* Beveled 3D Glass Keycap Grid */
+    .top-actions { display: flex; align-items: center; gap: 6px; }
+
+    .chip-btn {
+      appearance: none; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted);
+      border-radius: 12px; padding: 7px 11px;
+      font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px;
+      cursor: pointer; box-shadow: var(--shadow); transition: transform 0.1s;
+    }
+    .chip-btn:active { transform: scale(0.95); }
+    .chip-btn.active {
+      color: var(--ok);
+      border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+      background: color-mix(in srgb, var(--ok) 12%, var(--surface));
+    }
+    .chip-btn.rec {
+      color: #FFFFFF; background: var(--danger); border-color: var(--danger);
+    }
+
+    /* Live Telemetry Strip */
+    .telemetry-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 7px 12px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      font-size: 11px; color: var(--muted); flex-shrink: 0;
+    }
+    .telemetry-bar.hidden { display: none; }
+    .tel-group { display: flex; align-items: center; gap: 10px; }
+    .tel-item { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+    .tel-val { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .tel-muted { color: var(--danger); font-weight: 600; }
+
+    /* Workspace & Calm Deck Grid */
+    .workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 10px; }
+
     .deck-grid {
       flex: 1; min-height: 0; display: grid;
       grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
       grid-auto-rows: minmax(0, 1fr);
-      gap: 12px;
+      gap: 10px;
     }
+    html[data-density="compact"] .deck-grid { gap: 7px; }
+    html[data-density="large"] .deck-grid { gap: 13px; }
 
     .keycap {
       position: relative; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 7px;
-      padding: 12px 8px 14px; border-radius: 22px;
-      border: 1px solid color-mix(in srgb, var(--accent, #6366F1) 34%, rgba(255,255,255,0.12));
-      background:
-        radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 55%),
-        linear-gradient(180deg, var(--key-top) 0%, var(--key-bottom) 100%);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.14),
-        inset 0 -3px 8px rgba(0, 0, 0, 0.55),
-        0 10px 22px rgba(0, 0, 0, 0.65),
-        0 0 20px color-mix(in srgb, var(--accent, #6366F1) 16%, transparent);
-      color: var(--text); overflow: hidden; cursor: pointer;
-      transition: transform 0.09s cubic-bezier(0.2, 0.9, 0.3, 1), border-color 0.16s, box-shadow 0.16s;
-    }
-
-    .keycap::before {
-      content: ""; position: absolute; inset: 0;
-      background: radial-gradient(circle at 50% 52%, color-mix(in srgb, var(--accent, #6366F1) 34%, transparent), transparent 68%);
-      opacity: 0.55; transition: opacity 0.18s ease; pointer-events: none;
-    }
-
-    .keycap::after {
-      content: ""; position: absolute; left: 26%; right: 26%; bottom: 7px;
-      height: 3px; border-radius: 99px;
-      background: var(--accent, #6366F1);
-      box-shadow: 0 0 14px var(--accent, #6366F1);
-      opacity: 0.95; transition: all 0.16s ease;
+      align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 8px; border-radius: 18px;
+      border: 1px solid var(--border);
+      background: var(--card); color: var(--text);
+      box-shadow: var(--shadow);
+      cursor: pointer; overflow: hidden;
+      transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease;
     }
 
     .keycap.pressed {
-      transform: scale(0.94) translateY(2px);
-      border-color: var(--accent, #6366F1);
-      box-shadow:
-        inset 0 3px 12px rgba(0, 0, 0, 0.75),
-        0 0 28px color-mix(in srgb, var(--accent, #6366F1) 52%, transparent);
+      transform: scale(0.96);
+      background: var(--card-pressed);
+      border-color: var(--accent-btn, var(--accent));
     }
-    .keycap.pressed::before { opacity: 0.9; }
-    .keycap.pressed::after { left: 14%; right: 14%; box-shadow: 0 0 22px var(--accent, #6366F1); }
-    .keycap.flash-ok { border-color: rgba(16, 185, 129, 0.9); }
-    .keycap.flash-err { border-color: rgba(239, 68, 68, 0.9); }
-    .keycap.recording { border-color: rgba(239, 68, 68, 0.9); animation: recPulse 1.3s infinite; }
+
+    .keycap.alert {
+      border-color: color-mix(in srgb, var(--danger) 65%, transparent);
+      background: color-mix(in srgb, var(--danger) 10%, var(--card));
+    }
+
+    .keycap.toggle-on {
+      border-color: color-mix(in srgb, var(--accent-btn, var(--accent)) 55%, transparent);
+      background: color-mix(in srgb, var(--accent-btn, var(--accent)) 10%, var(--card));
+    }
 
     .key-badge {
       position: absolute; top: 8px; right: 9px;
-      font-family: ui-monospace, "JetBrains Mono", monospace;
-      font-size: 8.5px; font-weight: 700; letter-spacing: 0.05em;
-      color: rgba(244, 245, 248, 0.65); background: rgba(0, 0, 0, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      padding: 2px 5px; border-radius: 6px; z-index: 2;
+      font-size: 9px; font-weight: 600; letter-spacing: 0.03em;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      padding: 2px 6px; border-radius: 6px;
       max-width: 72%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
+    .keycap.alert .key-badge { color: var(--danger); }
 
-    .key-icon-wrap {
-      width: clamp(46px, 14vw, 68px);
-      height: clamp(46px, 14vw, 68px);
-      border-radius: 16px;
+    .icon-box {
+      width: 44px; height: 44px; border-radius: 13px;
       display: flex; align-items: center; justify-content: center;
-      z-index: 1;
-      overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
-      background: #090B12;
+      background: color-mix(in srgb, var(--accent-btn, var(--accent)) 14%, transparent);
+      transition: transform 0.12s ease;
     }
+    html[data-density="compact"] .icon-box { width: 36px; height: 36px; border-radius: 10px; }
+    html[data-density="large"] .icon-box { width: 52px; height: 52px; border-radius: 15px; }
 
-    .key-icon-img {
-      width: 100%; height: 100%; object-fit: cover; display: block;
+    .svg-mask {
+      width: 22px; height: 22px;
+      background-color: var(--accent-btn, var(--accent));
+      -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+      -webkit-mask-position: center; mask-position: center;
+      -webkit-mask-size: contain; mask-size: contain;
     }
-
-    .key-icon-emoji {
-      font-size: clamp(24px, 6vw, 34px); line-height: 1;
-    }
+    html[data-density="compact"] .svg-mask { width: 18px; height: 18px; }
+    html[data-density="large"] .svg-mask { width: 26px; height: 26px; }
 
     .key-label {
-      font-size: clamp(11px, 2.9vw, 13px); font-weight: 600;
-      letter-spacing: 0.01em; text-align: center; color: var(--text); z-index: 1;
-      line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical; overflow: hidden;
+      font-size: 12.5px; font-weight: 600; text-align: center;
+      color: var(--text); line-height: 1.2;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
     }
+    html[data-density="compact"] .key-label { font-size: 11px; }
+    html[data-density="large"] .key-label { font-size: 13.5px; }
 
-    /* Floating Bottom Glass Pill Rail */
+    /* Calm Bottom Page Tabs */
     .pages-bar {
-      display: flex; gap: 6px; padding: 6px; border-radius: 999px;
-      background: var(--pill-bg); border: 1px solid var(--border);
-      backdrop-filter: blur(16px);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 10px 26px rgba(0,0,0,0.55);
-      flex-shrink: 0; overflow-x: auto; scrollbar-width: none;
+      display: flex; gap: 6px; padding: 5px; border-radius: 15px;
+      background: var(--surface); border: 1px solid var(--border);
+      box-shadow: var(--shadow); flex-shrink: 0;
+      overflow-x: auto; scrollbar-width: none;
     }
     .pages-bar::-webkit-scrollbar { display: none; }
 
     .page-tab {
       flex: 1 0 auto; appearance: none; border: 1px solid transparent;
-      background: transparent; color: var(--muted); border-radius: 999px;
-      padding: 9px 14px; font-size: 12px; font-weight: 600;
-      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-      cursor: pointer; transition: all 0.16s ease; white-space: nowrap;
+      background: transparent; color: var(--muted);
+      border-radius: 11px; padding: 9px 13px;
+      font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s;
     }
-    .page-tab img { width: 18px; height: 18px; border-radius: 5px; object-fit: cover; }
+    .page-tab .tab-svg {
+      width: 15px; height: 15px; background-color: currentColor;
+      -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+      -webkit-mask-position: center; mask-position: center;
+      -webkit-mask-size: contain; mask-size: contain;
+    }
     .page-tab.active {
       color: var(--text);
-      background: linear-gradient(180deg, rgba(99, 102, 241, 0.34), rgba(99, 102, 241, 0.14));
-      border-color: rgba(129, 140, 248, 0.55);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      background: var(--card-pressed);
+      border-color: var(--border-strong);
+    }
+
+    /* Full Native-Feel Settings Sheet */
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+      z-index: 60; display: flex; align-items: flex-end; justify-content: center;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .sheet {
+      width: 100%; max-width: 520px; max-height: 86vh;
+      background: var(--surface); border-top: 1px solid var(--border-strong);
+      border-radius: 22px 22px 0 0;
+      padding: 18px 18px calc(18px + var(--safe-bottom));
+      display: flex; flex-direction: column; gap: 14px;
+      overflow-y: auto; transform: translateY(24px); transition: transform 0.22s ease;
+    }
+    .sheet-backdrop.open .sheet { transform: translateY(0); }
+
+    .sheet-header {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sheet-title { font-size: 16px; font-weight: 700; color: var(--text); }
+    .close-btn {
+      appearance: none; border: 1px solid var(--border); background: var(--card);
+      color: var(--text); border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600;
+    }
+
+    .setting-group {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .setting-label { font-size: 13px; font-weight: 600; color: var(--text); }
+    .setting-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .seg {
+      display: flex; gap: 4px; background: var(--surface);
+      padding: 3px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; background: transparent;
+      color: var(--muted); padding: 6px 10px; border-radius: 7px;
+      font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--accent); color: #FFFFFF;
+    }
+
+    .action-wide-btn {
+      appearance: none; width: 100%; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--text);
+      padding: 12px; border-radius: 12px; font-size: 13px; font-weight: 600;
+      cursor: pointer;
     }
 
     .toast {
-      position: fixed; left: 50%; bottom: calc(78px + var(--safe-bottom));
-      transform: translateX(-50%) translateY(16px); opacity: 0; pointer-events: none;
-      background: rgba(14, 17, 26, 0.96); border: 1px solid var(--border-hi);
-      color: var(--text); padding: 9px 16px; border-radius: 999px;
-      font-size: 12px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7);
-      transition: opacity 0.18s ease, transform 0.18s ease; z-index: 50;
-      max-width: 90vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      position: fixed; left: 50%; bottom: calc(74px + var(--safe-bottom));
+      transform: translateX(-50%) translateY(14px); opacity: 0; pointer-events: none;
+      background: var(--surface); border: 1px solid var(--border-strong);
+      color: var(--text); padding: 8px 14px; border-radius: 12px;
+      font-size: 12px; font-weight: 600; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: all 0.16s ease; z-index: 80; max-width: 90vw;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-    .toast.err { border-color: rgba(239, 68, 68, 0.75); color: #FCA5A5; }
+    .toast.err { border-color: var(--danger); color: var(--danger); }
 
-    @media (orientation: landscape) and (max-height: 560px) {
-      .app { padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(12px + var(--safe-left)); gap: 8px; }
+    @media (orientation: landscape) and (max-height: 540px) {
       .workspace { flex-direction: row-reverse; }
-      .pages-bar { flex-direction: column; width: 132px; border-radius: 20px; overflow-y: auto; overflow-x: hidden; }
-      .page-tab { flex: 0 0 auto; justify-content: flex-start; padding: 10px 12px; border-radius: 14px; }
-      .key-icon-wrap { width: clamp(36px, 8vw, 52px); height: clamp(36px, 8vw, 52px); border-radius: 12px; }
-      .toast { bottom: calc(18px + var(--safe-bottom)); }
+      .pages-bar { flex-direction: column; width: 126px; overflow-y: auto; overflow-x: hidden; }
+      .page-tab { flex: 0 0 auto; justify-content: flex-start; padding: 9px 10px; }
+      .toast { bottom: calc(16px + var(--safe-bottom)); }
     }
   </style>
 </head>
 <body>
   <div class="app" id="app">
     <header class="topbar">
-      <button class="status-pill" id="connBtn" type="button" title="Сменить подключение">
-        <span class="pulse-dot" id="connDot"></span>
-        <span class="conn-pill" id="connPill">ПОДКЛЮЧЕНИЕ…</span>
+      <button class="conn-chip" id="connBtn" type="button">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">Подключение…</span>
       </button>
 
-      <div class="controls">
-        <button class="ctrl-pill rec-live" id="recBadge" style="display:none" type="button">● REC</button>
-        <button class="ctrl-pill" id="wakeBtn" type="button">
-          <span>☀</span>
-          <span id="wakeLabel">Экран вкл</span>
-        </button>
-        <button class="ctrl-pill" id="fsBtn" type="button" title="Во весь экран">⛶</button>
+      <div class="top-actions">
+        <button class="chip-btn rec" id="recChip" style="display:none" type="button">● 00:00</button>
+        <button class="chip-btn" id="wakeBtn" type="button">☀ Экран</button>
+        <button class="chip-btn" id="settingsBtn" type="button">⚙ Настройки</button>
       </div>
     </header>
 
-    <main class="workspace" id="workspace">
+    <section class="telemetry-bar" id="telemetryBar">
+      <div class="tel-group">
+        <span class="tel-item">CPU <span class="tel-val" id="telCpu">—%</span></span>
+        <span class="tel-item">RAM <span class="tel-val" id="telRam">—%</span></span>
+      </div>
+      <div class="tel-group">
+        <span class="tel-item" id="telMic">🎙 —</span>
+        <span class="tel-item" id="telVol">🔊 —%</span>
+      </div>
+    </section>
+
+    <main class="workspace">
       <section class="deck-grid" id="deckGrid"></section>
       <nav class="pages-bar" id="pagesBar"></nav>
     </main>
+  </div>
+
+  <!-- Android Built-In Settings Drawer -->
+  <div class="sheet-backdrop" id="settingsSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <span class="sheet-title">Настройки Android-пульта</span>
+        <button class="close-btn" id="closeSettingsBtn" type="button">Готово</button>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Всегда экран</div>
+            <div class="setting-sub">Не выключать дисплей во время работы</div>
+          </div>
+          <div class="seg" data-setting="keepScreen">
+            <button type="button" data-val="true">Вкл</button>
+            <button type="button" data-val="false">Выкл</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">OLED-приглушение</div>
+            <div class="setting-sub">Бережёт экран при простое</div>
+          </div>
+          <div class="seg" data-setting="dimMinutes">
+            <button type="button" data-val="0">Выкл</button>
+            <button type="button" data-val="1">1м</button>
+            <button type="button" data-val="3">3м</button>
+            <button type="button" data-val="5">5м</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Вибрация</div>
+            <div class="setting-sub">Тактильный отклик клавиш</div>
+          </div>
+          <div class="seg" data-setting="haptics">
+            <button type="button" data-val="0">Выкл</button>
+            <button type="button" data-val="8">Слаб.</button>
+            <button type="button" data-val="16">Сред.</button>
+            <button type="button" data-val="28">Сильн.</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Тема оформления</div>
+            <div class="setting-sub">Спокойная тёмная или светлая</div>
+          </div>
+          <div class="seg" data-setting="theme">
+            <button type="button" data-val="sync">Как на ПК</button>
+            <button type="button" data-val="dark">Тёмная</button>
+            <button type="button" data-val="light">Светлая</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Размер кнопок</div>
+            <div class="setting-sub">Плотность сетки на экране</div>
+          </div>
+          <div class="seg" data-setting="density">
+            <button type="button" data-val="compact">Комп.</button>
+            <button type="button" data-val="normal">Обычн.</button>
+            <button type="button" data-val="large">Крупн.</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Ориентация</div>
+            <div class="setting-sub">Фиксация для подставки</div>
+          </div>
+          <div class="seg" data-setting="orientation">
+            <button type="button" data-val="auto">Авто</button>
+            <button type="button" data-val="portrait">Верт.</button>
+            <button type="button" data-val="landscape">Гориз.</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Мониторинг ПК</div>
+            <div class="setting-sub">Полоска CPU, RAM, микрофона</div>
+          </div>
+          <div class="seg" data-setting="showTelemetry">
+            <button type="button" data-val="true">Вкл</button>
+            <button type="button" data-val="false">Выкл</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="action-wide-btn" id="switchConnBtn" type="button">🔌 Сменить подключение (USB / Wi-Fi / Поиск ПК)</button>
+    </div>
   </div>
 
   <div class="toast" id="toast"></div>
 
   <script>
     (() => {
-      const KNOWN_ICONS = new Set([
-        "logo","discord","youtube","clip","record","mic","screenshot",
-        "twitch","telegram","system","media","sound","folder"
-      ]);
-
       const appEl = document.getElementById("app");
       const connBtn = document.getElementById("connBtn");
       const connDot = document.getElementById("connDot");
-      const connPill = document.getElementById("connPill");
+      const connText = document.getElementById("connText");
+      const recChip = document.getElementById("recChip");
+      const wakeBtn = document.getElementById("wakeBtn");
+      const settingsBtn = document.getElementById("settingsBtn");
+      const settingsSheet = document.getElementById("settingsSheet");
+      const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+      const switchConnBtn = document.getElementById("switchConnBtn");
+      const telemetryBar = document.getElementById("telemetryBar");
+      const telCpu = document.getElementById("telCpu");
+      const telRam = document.getElementById("telRam");
+      const telMic = document.getElementById("telMic");
+      const telVol = document.getElementById("telVol");
       const deckGrid = document.getElementById("deckGrid");
       const pagesBar = document.getElementById("pagesBar");
-      const wakeBtn = document.getElementById("wakeBtn");
-      const wakeLabel = document.getElementById("wakeLabel");
-      const fsBtn = document.getElementById("fsBtn");
-      const recBadge = document.getElementById("recBadge");
       const toastEl = document.getElementById("toast");
 
       const hasNativeAndroid = typeof window.AndroidBridge !== "undefined";
       const isUsbMode = location.hostname === "localhost" || location.hostname === "127.0.0.1" || location.search.includes("mode=usb");
-      const modeName = isUsbMode ? "USB" : "WI-FI";
+      const modeLabel = isUsbMode ? "USB" : "Wi-Fi";
+
+      // Persistent Android-side settings
+      const localSettings = {
+        keepScreen: localStorage.getItem("vd_keepScreen") !== "false",
+        dimMinutes: Number(localStorage.getItem("vd_dimMinutes") ?? "3"),
+        haptics: Number(localStorage.getItem("vd_haptics") ?? "16"),
+        theme: localStorage.getItem("vd_theme") || "sync",
+        density: localStorage.getItem("vd_density") || "normal",
+        orientation: localStorage.getItem("vd_orientation") || "auto",
+        showTelemetry: localStorage.getItem("vd_showTelemetry") !== "false",
+      };
 
       let config = null;
+      let telemetry = { cpu_percent: 0, ram_percent: 0, mic_muted: false, speaker_muted: false, speaker_volume: 50, recording_active: false, recording_seconds: 0, obs_recording: false };
+      let toggleStates = {};
       let activePageIdx = 0;
-      let obsRecording = false;
       let ws = null;
       let pingTimer = null;
       let reconnectTimer = null;
       let lastRttMs = null;
-
-      let keepScreenWanted = localStorage.getItem("veltdeck_keep_screen") !== "false";
       let wakeLockSentinel = null;
       let fallbackKeepAwakeVideo = null;
       let idleTimer = null;
       let toastTimer = null;
 
-      connBtn.addEventListener("click", () => {
-        if (hasNativeAndroid && typeof window.AndroidBridge.openConnectionMenu === "function") {
-          window.AndroidBridge.openConnectionMenu();
-        }
-      });
+      function fmtTime(secs) {
+        const m = String(Math.floor(secs / 60)).padStart(2, "0");
+        const s = String(secs % 60).padStart(2, "0");
+        return `${m}:${s}`;
+      }
 
-      function vibrate(pattern) {
-        if (config && config.haptics_enabled === false) return;
+      function vibrate(ms) {
+        if (!localSettings.haptics) return;
         if (navigator.vibrate) {
-          try { navigator.vibrate(pattern); } catch {}
+          try { navigator.vibrate(ms || localSettings.haptics); } catch {}
         }
       }
 
@@ -348,15 +500,51 @@
         toastEl.classList.toggle("err", isErr);
         toastEl.classList.add("show");
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1900);
       }
 
       function resetIdleDimmer() {
         appEl.classList.remove("dimmed");
         clearTimeout(idleTimer);
-        if (keepScreenWanted) {
-          idleTimer = setTimeout(() => appEl.classList.add("dimmed"), 90000);
+        if (localSettings.keepScreen && localSettings.dimMinutes > 0) {
+          idleTimer = setTimeout(() => appEl.classList.add("dimmed"), localSettings.dimMinutes * 60000);
         }
+      }
+
+      function applyAllLocalSettings() {
+        localStorage.setItem("vd_keepScreen", String(localSettings.keepScreen));
+        localStorage.setItem("vd_dimMinutes", String(localSettings.dimMinutes));
+        localStorage.setItem("vd_haptics", String(localSettings.haptics));
+        localStorage.setItem("vd_theme", localSettings.theme);
+        localStorage.setItem("vd_density", localSettings.density);
+        localStorage.setItem("vd_orientation", localSettings.orientation);
+        localStorage.setItem("vd_showTelemetry", String(localSettings.showTelemetry));
+
+        // Theme
+        const effectiveTheme = localSettings.theme === "sync" ? (config?.theme || "dark") : localSettings.theme;
+        document.documentElement.setAttribute("data-theme", effectiveTheme);
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", effectiveTheme === "light" ? "#F4F5F7" : "#0F1014");
+
+        // Density
+        document.documentElement.setAttribute("data-density", localSettings.density);
+
+        // Telemetry visibility
+        telemetryBar.classList.toggle("hidden", !localSettings.showTelemetry);
+
+        // Orientation via native AndroidBridge
+        if (hasNativeAndroid && typeof window.AndroidBridge.setOrientation === "function") {
+          try { window.AndroidBridge.setOrientation(localSettings.orientation); } catch {}
+        }
+
+        // Sync segmented UI buttons
+        document.querySelectorAll(".seg[data-setting]").forEach((seg) => {
+          const key = seg.dataset.setting;
+          const val = String(localSettings[key]);
+          seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.val === val));
+        });
+
+        syncKeepScreen(false);
+        resetIdleDimmer();
       }
 
       function startHttpFallbackKeepAwake() {
@@ -365,7 +553,7 @@
           const canvas = document.createElement("canvas");
           canvas.width = 2; canvas.height = 2;
           const ctx = canvas.getContext("2d");
-          ctx.fillStyle = "#040508"; ctx.fillRect(0, 0, 2, 2);
+          ctx.fillStyle = "#0F1014"; ctx.fillRect(0, 0, 2, 2);
           if (typeof canvas.captureStream === "function") {
             const video = document.createElement("video");
             video.muted = true; video.playsInline = true; video.loop = true;
@@ -389,180 +577,220 @@
         }
       }
 
-      async function syncKeepScreen(userTriggered = false) {
-        localStorage.setItem("veltdeck_keep_screen", keepScreenWanted ? "true" : "false");
-        wakeBtn.classList.toggle("active", keepScreenWanted);
-        wakeLabel.textContent = keepScreenWanted ? "Экран вкл" : "Экран авто";
+      async function syncKeepScreen(notifyUser = false) {
+        const want = localSettings.keepScreen;
+        wakeBtn.classList.toggle("active", want);
+        wakeBtn.textContent = want ? "☀ Экран вкл" : "🌙 Авто";
 
         if (hasNativeAndroid && typeof window.AndroidBridge.setKeepScreenOn === "function") {
           try {
-            window.AndroidBridge.setKeepScreenOn(keepScreenWanted);
-            resetIdleDimmer();
-            if (userTriggered) showToast(keepScreenWanted ? "Экран всегда включён (Android OS)" : "Автовыключение экрана включено");
+            window.AndroidBridge.setKeepScreenOn(want);
+            if (notifyUser) showToast(want ? "Экран всегда включён" : "Автовыключение экрана");
             return;
           } catch {}
         }
 
-        if (!keepScreenWanted) {
+        if (!want) {
           if (wakeLockSentinel) { try { await wakeLockSentinel.release(); } catch {} wakeLockSentinel = null; }
           stopHttpFallbackKeepAwake();
-          appEl.classList.remove("dimmed");
-          clearTimeout(idleTimer);
-          if (userTriggered) showToast("Режим «Всегда экран» выключен");
+          if (notifyUser) showToast("Режим «Всегда экран» выключен");
           return;
         }
 
-        resetIdleDimmer();
         if ("wakeLock" in navigator) {
           try {
             if (!wakeLockSentinel) {
               wakeLockSentinel = await navigator.wakeLock.request("screen");
               wakeLockSentinel.addEventListener("release", () => { wakeLockSentinel = null; });
             }
-            if (userTriggered) showToast("Экран всегда включён (Wake Lock)");
+            if (notifyUser) showToast("Экран всегда включён");
             return;
           } catch {}
         }
-
-        const ok = startHttpFallbackKeepAwake();
-        if (userTriggered) showToast(ok ? "Экран всегда включён (Wi-Fi)" : "Используйте APK или USB для Wake Lock");
+        startHttpFallbackKeepAwake();
+        if (notifyUser) showToast("Экран всегда включён");
       }
 
+      // Wire Settings controls
+      document.querySelectorAll(".seg[data-setting]").forEach((seg) => {
+        const key = seg.dataset.setting;
+        seg.querySelectorAll("button").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            vibrate(10);
+            const raw = btn.dataset.val;
+            if (key === "keepScreen" || key === "showTelemetry") localSettings[key] = raw === "true";
+            else if (key === "dimMinutes" || key === "haptics") localSettings[key] = Number(raw);
+            else localSettings[key] = raw;
+            applyAllLocalSettings();
+          });
+        });
+      });
+
       wakeBtn.addEventListener("click", () => {
-        vibrate(12);
-        keepScreenWanted = !keepScreenWanted;
+        vibrate(10);
+        localSettings.keepScreen = !localSettings.keepScreen;
+        applyAllLocalSettings();
         syncKeepScreen(true);
       });
 
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && keepScreenWanted) syncKeepScreen(false);
-      });
+      settingsBtn.addEventListener("click", () => { vibrate(8); settingsSheet.classList.add("open"); });
+      closeSettingsBtn.addEventListener("click", () => settingsSheet.classList.remove("open"));
+      settingsSheet.addEventListener("click", (e) => { if (e.target === settingsSheet) settingsSheet.classList.remove("open"); });
 
-      window.addEventListener("pointerdown", () => {
-        resetIdleDimmer();
-        if (keepScreenWanted && !hasNativeAndroid && !wakeLockSentinel && !fallbackKeepAwakeVideo) syncKeepScreen(false);
-      }, { passive: true });
-
-      if (hasNativeAndroid) {
-        fsBtn.style.display = "none";
-      } else {
-        fsBtn.addEventListener("click", async () => {
-          vibrate(10);
-          try {
-            if (!document.fullscreenElement) { await document.documentElement.requestFullscreen(); fsBtn.classList.add("active"); }
-            else { await document.exitFullscreen(); fsBtn.classList.remove("active"); }
-          } catch {
-            showToast("Добавьте VeltDeck на главный экран");
-          }
-        });
+      function openConnectionMenu() {
+        settingsSheet.classList.remove("open");
+        if (hasNativeAndroid && typeof window.AndroidBridge.openConnectionMenu === "function") {
+          window.AndroidBridge.openConnectionMenu();
+        } else {
+          showToast("Для смены IP откройте VeltDeck APK или отсканируйте QR");
+        }
       }
+      connBtn.addEventListener("click", openConnectionMenu);
+      switchConnBtn.addEventListener("click", openConnectionMenu);
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && localSettings.keepScreen) syncKeepScreen(false);
+      });
+      window.addEventListener("pointerdown", () => resetIdleDimmer(), { passive: true });
 
       function updateConnStatus(state) {
-        connDot.classList.remove("connected", "offline");
+        connDot.classList.remove("ok", "err");
         if (state === "connected") {
-          connDot.classList.add("connected");
-          const rtt = lastRttMs !== null ? ` · ${lastRttMs}ms` : "";
-          connPill.textContent = `${modeName}${rtt}`;
+          connDot.classList.add("ok");
+          const rtt = lastRttMs !== null ? ` · ${lastRttMs}мс` : "";
+          connText.textContent = `${modeLabel}${rtt}`;
         } else if (state === "offline") {
-          connDot.classList.add("offline");
-          connPill.textContent = `${modeName} · ОФЛАЙН`;
+          connDot.classList.add("err");
+          connText.textContent = `${modeLabel} · Офлайн`;
         } else {
-          connPill.textContent = `${modeName} · ПОДКЛ…`;
+          connText.textContent = "Подключение…";
         }
+      }
+
+      function renderTelemetry() {
+        telCpu.textContent = `${telemetry.cpu_percent ?? 0}%`;
+        telRam.textContent = `${telemetry.ram_percent ?? 0}%`;
+        if (telemetry.mic_muted) {
+          telMic.innerHTML = `<span class="tel-muted">🎙 Выкл</span>`;
+        } else {
+          telMic.innerHTML = `🎙 <span class="tel-val">Вкл</span>`;
+        }
+        if (telemetry.speaker_muted) {
+          telVol.innerHTML = `<span class="tel-muted">🔇 Выкл</span>`;
+        } else {
+          telVol.innerHTML = `🔊 <span class="tel-val">${telemetry.speaker_volume ?? 0}%</span>`;
+        }
+
+        if (telemetry.recording_active) {
+          recChip.style.display = "inline-flex";
+          recChip.textContent = `● ${fmtTime(telemetry.recording_seconds || 0)}`;
+        } else if (telemetry.obs_recording) {
+          recChip.style.display = "inline-flex";
+          recChip.textContent = "● OBS REC";
+        } else {
+          recChip.style.display = "none";
+        }
+      }
+
+      function resolveLiveButton(btn) {
+        const act = btn.action || {};
+        if (act.type === "screen_record") {
+          if (telemetry.recording_active) {
+            return { label: btn.label, icon: "circle-dot", accent: "#EF4444", badge: `● ${fmtTime(telemetry.recording_seconds || 0)}`, alert: true, toggleOn: false };
+          }
+          return { label: btn.label, icon: btn.icon, accent: btn.accent, badge: btn.badge, alert: false, toggleOn: false };
+        }
+        if (act.type === "system_mic_mute") {
+          return telemetry.mic_muted
+            ? { label: "Мик выкл", icon: "mic-off", accent: "#EF4444", badge: "MUTED", alert: true, toggleOn: false }
+            : { label: "Мик вкл", icon: "mic", accent: "#10B981", badge: "LIVE", alert: false, toggleOn: true };
+        }
+        if (act.type === "system_speaker_mute") {
+          return telemetry.speaker_muted
+            ? { label: "Звук выкл", icon: "volume-x", accent: "#EF4444", badge: "MUTED", alert: true, toggleOn: false }
+            : { label: `Звук ${telemetry.speaker_volume ?? 50}%`, icon: "volume-2", accent: btn.accent, badge: "ON", alert: false, toggleOn: false };
+        }
+        if (act.type === "obs" && act.action === "toggle_record" && telemetry.obs_recording) {
+          return { label: btn.label, icon: "video", accent: "#EF4444", badge: "● OBS", alert: true, toggleOn: false };
+        }
+        if (act.type === "toggle") {
+          const isOn = !!toggleStates[btn.id];
+          return isOn
+            ? { label: act.on_label || btn.label, icon: act.on_icon || btn.icon, accent: act.on_accent || "#EF4444", badge: "ВКЛ", alert: false, toggleOn: true }
+            : { label: act.off_label || btn.label, icon: act.off_icon || btn.icon, accent: act.off_accent || btn.accent, badge: "ВЫКЛ", alert: false, toggleOn: false };
+        }
+        return { label: btn.label, icon: btn.icon, accent: btn.accent, badge: btn.badge, alert: false, toggleOn: false };
       }
 
       function computeColumns(page) {
-        const isLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 560;
+        const isLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 540;
         const base = page.columns || 3;
         if (isLandscape) return Math.max(base, Math.min(5, Math.ceil(page.buttons.length / 2)));
         return Math.max(2, Math.min(4, base));
-      }
-
-      function iconHtml(iconKey) {
-        const k = String(iconKey || "").trim().toLowerCase();
-        if (KNOWN_ICONS.has(k)) {
-          return `<img class="key-icon-img" src="/icons/${k}.png" alt="" draggable="false" />`;
-        }
-        return `<span class="key-icon-emoji">${escapeHtml(iconKey || "⚡")}</span>`;
-      }
-
-      function tabIconHtml(iconKey) {
-        const k = String(iconKey || "").trim().toLowerCase();
-        if (KNOWN_ICONS.has(k)) {
-          return `<img src="/icons/${k}.png" alt="" draggable="false" />`;
-        }
-        return `<span>${escapeHtml(iconKey || "•")}</span>`;
-      }
-
-      function renderDeck() {
-        if (!config || !config.pages || config.pages.length === 0) return;
-        document.documentElement.setAttribute("data-theme", config.theme || "obsidian");
-        recBadge.style.display = obsRecording ? "inline-flex" : "none";
-
-        if (activePageIdx >= config.pages.length) activePageIdx = 0;
-        const page = config.pages[activePageIdx];
-
-        pagesBar.innerHTML = "";
-        config.pages.forEach((p, idx) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "page-tab" + (idx === activePageIdx ? " active" : "");
-          btn.innerHTML = `${tabIconHtml(p.icon)}<span>${escapeHtml(p.name)}</span>`;
-          btn.addEventListener("click", () => { vibrate(8); activePageIdx = idx; renderDeck(); });
-          pagesBar.appendChild(btn);
-        });
-
-        deckGrid.style.setProperty("--cols", String(computeColumns(page)));
-        deckGrid.innerHTML = "";
-
-        page.buttons.forEach((btnData) => {
-          const el = document.createElement("button");
-          el.type = "button";
-          el.className = "keycap";
-          el.dataset.id = btnData.id;
-          el.style.setProperty("--accent", btnData.accent || "#6366F1");
-
-          const isObsRecButton = btnData.action && btnData.action.type === "obs" && btnData.action.action === "toggle_record";
-          if (obsRecording && isObsRecButton) el.classList.add("recording");
-
-          el.innerHTML = `
-            <span class="key-badge">${escapeHtml(obsRecording && isObsRecButton ? "● REC" : (btnData.badge || ""))}</span>
-            <div class="key-icon-wrap">${iconHtml(btnData.icon)}</div>
-            <span class="key-label">${escapeHtml(btnData.label)}</span>
-          `;
-
-          el.addEventListener("pointerdown", () => { el.classList.add("pressed"); vibrate(14); });
-          const release = () => el.classList.remove("pressed");
-          el.addEventListener("pointerup", release);
-          el.addEventListener("pointerleave", release);
-          el.addEventListener("pointercancel", release);
-
-          el.addEventListener("click", () => triggerButton(btnData.id, el));
-          deckGrid.appendChild(el);
-        });
       }
 
       function escapeHtml(s) {
         return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       }
 
-      function triggerButton(buttonId, el) {
-        if (!ws || ws.readyState !== WebSocket.OPEN) {
-          showToast("Нет связи с ПК", true);
-          vibrate([20, 40, 20]);
-          return;
-        }
-        el.classList.add("pressed");
-        setTimeout(() => el.classList.remove("pressed"), 140);
-        ws.send(JSON.stringify({ type: "trigger", button_id: buttonId }));
-      }
+      function renderDeck() {
+        renderTelemetry();
+        if (!config || !config.pages || config.pages.length === 0) return;
 
-      function flashButton(buttonId, ok) {
-        const el = deckGrid.querySelector(`.keycap[data-id="${CSS.escape(buttonId)}"]`);
-        if (!el) return;
-        const cls = ok ? "flash-ok" : "flash-err";
-        el.classList.add(cls);
-        setTimeout(() => el.classList.remove(cls), 340);
+        if (localSettings.theme === "sync") {
+          document.documentElement.setAttribute("data-theme", config.theme || "dark");
+        }
+
+        if (activePageIdx >= config.pages.length) activePageIdx = 0;
+        const page = config.pages[activePageIdx];
+
+        pagesBar.innerHTML = "";
+        config.pages.forEach((p, idx) => {
+          const tab = document.createElement("button");
+          tab.type = "button";
+          tab.className = "page-tab" + (idx === activePageIdx ? " active" : "");
+          const iconUrl = `/svg/${encodeURIComponent(p.icon || "layout-grid")}`;
+          tab.innerHTML = `<span class="tab-svg" style="-webkit-mask-image:url('${iconUrl}');mask-image:url('${iconUrl}')"></span><span>${escapeHtml(p.name)}</span>`;
+          tab.addEventListener("click", () => { vibrate(8); activePageIdx = idx; renderDeck(); });
+          pagesBar.appendChild(tab);
+        });
+
+        deckGrid.style.setProperty("--cols", String(computeColumns(page)));
+        deckGrid.innerHTML = "";
+
+        page.buttons.forEach((btnData) => {
+          const live = resolveLiveButton(btnData);
+          const el = document.createElement("button");
+          el.type = "button";
+          el.className = "keycap" + (live.alert ? " alert" : "") + (live.toggleOn ? " toggle-on" : "");
+          el.dataset.id = btnData.id;
+          el.style.setProperty("--accent-btn", live.accent || "#5E6AD2");
+
+          const svgUrl = `/svg/${encodeURIComponent(live.icon || "zap")}`;
+          el.innerHTML = `
+            <span class="key-badge">${escapeHtml(live.badge || "")}</span>
+            <div class="icon-box">
+              <span class="svg-mask" style="-webkit-mask-image:url('${svgUrl}');mask-image:url('${svgUrl}')"></span>
+            </div>
+            <span class="key-label">${escapeHtml(live.label)}</span>
+          `;
+
+          el.addEventListener("pointerdown", () => { el.classList.add("pressed"); vibrate(); });
+          const release = () => el.classList.remove("pressed");
+          el.addEventListener("pointerup", release);
+          el.addEventListener("pointerleave", release);
+          el.addEventListener("pointercancel", release);
+
+          el.addEventListener("click", () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+              showToast("Нет связи с ПК", true);
+              return;
+            }
+            ws.send(JSON.stringify({ type: "trigger", button_id: btnData.id }));
+          });
+
+          deckGrid.appendChild(el);
+        });
       }
 
       function connectWs() {
@@ -586,16 +814,17 @@
             const msg = JSON.parse(ev.data);
             if (msg.type === "sync") {
               config = msg.config;
-              obsRecording = !!msg.obs_recording;
-              if (localStorage.getItem("veltdeck_keep_screen") === null && typeof config.default_keep_screen_on === "boolean") {
-                keepScreenWanted = config.default_keep_screen_on;
-              }
-              syncKeepScreen(false);
+              if (msg.telemetry) telemetry = msg.telemetry;
+              if (msg.toggle_states) toggleStates = msg.toggle_states;
+              applyAllLocalSettings();
+              renderDeck();
+            } else if (msg.type === "telemetry") {
+              if (msg.telemetry) telemetry = msg.telemetry;
+              if (msg.toggle_states) toggleStates = msg.toggle_states;
               renderDeck();
             } else if (msg.type === "ack") {
-              obsRecording = !!msg.obs_recording;
-              flashButton(msg.button_id, msg.ok);
-              if (!msg.ok) vibrate([24, 40, 24]);
+              if (msg.telemetry) telemetry = msg.telemetry;
+              if (msg.toggle_states) toggleStates = msg.toggle_states;
               showToast(msg.message, !msg.ok);
               renderDeck();
             } else if (msg.type === "pong") {
@@ -614,15 +843,16 @@
         ws.onerror = () => { try { ws.close(); } catch {} };
       }
 
-      let swipeStartX = null, swipeStartY = null;
+      // Swipe between pages
+      let swipeX = null, swipeY = null;
       deckGrid.addEventListener("touchstart", (e) => {
-        if (e.touches.length === 1) { swipeStartX = e.touches[0].clientX; swipeStartY = e.touches[0].clientY; }
+        if (e.touches.length === 1) { swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY; }
       }, { passive: true });
       deckGrid.addEventListener("touchend", (e) => {
-        if (swipeStartX === null || !config || config.pages.length <= 1) return;
-        const dx = e.changedTouches[0].clientX - swipeStartX;
-        const dy = e.changedTouches[0].clientY - swipeStartY;
-        swipeStartX = null; swipeStartY = null;
+        if (swipeX === null || !config || config.pages.length <= 1) return;
+        const dx = e.changedTouches[0].clientX - swipeX;
+        const dy = e.changedTouches[0].clientY - swipeY;
+        swipeX = null; swipeY = null;
         if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
           activePageIdx = dx < 0 ? (activePageIdx + 1) % config.pages.length : (activePageIdx - 1 + config.pages.length) % config.pages.length;
           vibrate(8);
@@ -631,7 +861,7 @@
       }, { passive: true });
 
       window.addEventListener("resize", () => renderDeck());
-      syncKeepScreen(false);
+      applyAllLocalSettings();
       connectWs();
     })();
   </script>

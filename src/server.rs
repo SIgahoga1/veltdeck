@@ -1,6 +1,8 @@
 use crate::config::DeckConfig;
 use crate::executor;
 use crate::icons;
+use crate::recorder::ScreenRecorder;
+use crate::telemetry::{SystemTelemetry, TelemetrySampler};
 use crate::usb_bridge::{ConnectionSnapshot, scan_connection_snapshot};
 use axum::{
     Json, Router,
@@ -15,7 +17,7 @@ use axum::{
 use chrono::Local;
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{
     Arc, RwLock,
@@ -41,14 +43,20 @@ pub struct ActivityEntry {
 pub enum ServerMessage {
     Sync {
         config: DeckConfig,
-        obs_recording: bool,
+        telemetry: SystemTelemetry,
+        toggle_states: HashMap<String, bool>,
         connected_clients: usize,
+    },
+    Telemetry {
+        telemetry: SystemTelemetry,
+        toggle_states: HashMap<String, bool>,
     },
     Ack {
         button_id: String,
         ok: bool,
         message: String,
-        obs_recording: bool,
+        telemetry: SystemTelemetry,
+        toggle_states: HashMap<String, bool>,
     },
     Pong {
         ts: u64,
@@ -68,17 +76,19 @@ struct HealthResponse {
     version: &'static str,
     port: u16,
     connected_clients: usize,
-    obs_recording: bool,
+    recording_active: bool,
 }
 
 pub struct AppHub {
     pub config_path: PathBuf,
     pub config: RwLock<DeckConfig>,
     pub connection: RwLock<ConnectionSnapshot>,
+    pub telemetry: RwLock<SystemTelemetry>,
+    pub toggle_states: RwLock<HashMap<String, bool>>,
     pub activity: RwLock<VecDeque<ActivityEntry>>,
+    pub recorder: ScreenRecorder,
     pub connected_clients: AtomicUsize,
     pub obs_recording: AtomicBool,
-    pub last_triggered_id: RwLock<Option<String>>,
     pub tx: broadcast::Sender<ServerMessage>,
     pub ui_revision: AtomicUsize,
 }
@@ -92,7 +102,7 @@ impl AppHub {
         activity.push_front(ActivityEntry {
             time: Local::now().format("%H:%M:%S").to_string(),
             source: "SYS".into(),
-            label: "VeltDeck запущен".into(),
+            label: "VeltDeck v1.0 запущен".into(),
             ok: true,
             detail: format!("Порт {} · {}", port, conn.wifi_url),
         });
@@ -100,10 +110,12 @@ impl AppHub {
             config_path,
             config: RwLock::new(config),
             connection: RwLock::new(conn),
+            telemetry: RwLock::new(SystemTelemetry::default()),
+            toggle_states: RwLock::new(HashMap::new()),
             activity: RwLock::new(activity),
+            recorder: ScreenRecorder::new(),
             connected_clients: AtomicUsize::new(0),
             obs_recording: AtomicBool::new(false),
-            last_triggered_id: RwLock::new(None),
             tx,
             ui_revision: AtomicUsize::new(1),
         })
@@ -117,6 +129,14 @@ impl AppHub {
         self.connection.read().unwrap().clone()
     }
 
+    pub fn snapshot_telemetry(&self) -> SystemTelemetry {
+        self.telemetry.read().unwrap().clone()
+    }
+
+    pub fn snapshot_toggles(&self) -> HashMap<String, bool> {
+        self.toggle_states.read().unwrap().clone()
+    }
+
     pub fn snapshot_activity(&self) -> Vec<ActivityEntry> {
         self.activity.read().unwrap().iter().cloned().collect()
     }
@@ -127,7 +147,8 @@ impl AppHub {
         self.bump_ui();
         let _ = self.tx.send(ServerMessage::Sync {
             config: new_cfg,
-            obs_recording: self.obs_recording.load(Ordering::Relaxed),
+            telemetry: self.snapshot_telemetry(),
+            toggle_states: self.snapshot_toggles(),
             connected_clients: self.connected_clients.load(Ordering::Relaxed),
         });
     }
@@ -166,10 +187,49 @@ impl AppHub {
         self.ui_revision.load(Ordering::Relaxed)
     }
 
+    pub fn toggle_screen_recording_now(&self, source: &str) -> Result<String, String> {
+        let settings = self.snapshot_config().recorder;
+        match self.recorder.toggle(&settings) {
+            Ok((_active, msg)) => {
+                self.push_log(source, "Запись экрана", true, msg.clone());
+                self.broadcast_telemetry_now();
+                Ok(msg)
+            }
+            Err(e) => {
+                let msg = e.to_string();
+                self.push_log(source, "Запись экрана", false, msg.clone());
+                Err(msg)
+            }
+        }
+    }
+
+    pub fn broadcast_telemetry_now(&self) {
+        let (rec_active, rec_secs) = self.recorder.status();
+        let audio = crate::audio::get_audio_state();
+        let mut tel = self.telemetry.write().unwrap();
+        tel.recording_active = rec_active;
+        tel.recording_seconds = rec_secs;
+        tel.mic_muted = audio.mic_muted;
+        tel.speaker_muted = audio.speaker_muted;
+        tel.speaker_volume = audio.speaker_volume;
+        tel.obs_recording = self.obs_recording.load(Ordering::Relaxed);
+        let snap = tel.clone();
+        drop(tel);
+        self.bump_ui();
+        let _ = self.tx.send(ServerMessage::Telemetry {
+            telemetry: snap,
+            toggle_states: self.snapshot_toggles(),
+        });
+    }
+
     pub async fn trigger_button(self: &Arc<Self>, button_id: &str, source: &str) -> ServerMessage {
-        let (button_opt, obs_settings) = {
+        let (button_opt, obs_settings, rec_settings) = {
             let cfg = self.config.read().unwrap();
-            (cfg.find_button(button_id).cloned(), cfg.obs.clone())
+            (
+                cfg.find_button(button_id).cloned(),
+                cfg.obs.clone(),
+                cfg.recorder.clone(),
+            )
         };
 
         let Some(button) = button_opt else {
@@ -179,25 +239,38 @@ impl AppHub {
                 button_id: button_id.to_string(),
                 ok: false,
                 message: msg,
-                obs_recording: self.obs_recording.load(Ordering::Relaxed),
+                telemetry: self.snapshot_telemetry(),
+                toggle_states: self.snapshot_toggles(),
             };
         };
 
-        *self.last_triggered_id.write().unwrap() = Some(button.id.clone());
-        self.bump_ui();
+        let cur_toggle = self
+            .toggle_states
+            .read()
+            .unwrap()
+            .get(&button.id)
+            .copied()
+            .unwrap_or(false);
 
-        match executor::execute_button(&button, &obs_settings).await {
+        match executor::execute_button(&button, &obs_settings, &rec_settings, &self.recorder, cur_toggle).await {
             Ok(outcome) => {
                 if let Some(rec) = outcome.obs_recording {
                     self.obs_recording.store(rec, Ordering::Relaxed);
                 }
-                let obs_rec = self.obs_recording.load(Ordering::Relaxed);
+                if let Some(new_toggle) = outcome.toggle_new_state {
+                    self.toggle_states
+                        .write()
+                        .unwrap()
+                        .insert(button.id.clone(), new_toggle);
+                }
+                self.broadcast_telemetry_now();
                 self.push_log(source, &button.label, true, outcome.message.clone());
                 let ack = ServerMessage::Ack {
                     button_id: button.id.clone(),
                     ok: true,
                     message: outcome.message,
-                    obs_recording: obs_rec,
+                    telemetry: self.snapshot_telemetry(),
+                    toggle_states: self.snapshot_toggles(),
                 };
                 let _ = self.tx.send(ack.clone());
                 ack
@@ -209,7 +282,8 @@ impl AppHub {
                     button_id: button.id.clone(),
                     ok: false,
                     message: detail,
-                    obs_recording: self.obs_recording.load(Ordering::Relaxed),
+                    telemetry: self.snapshot_telemetry(),
+                    toggle_states: self.snapshot_toggles(),
                 };
                 let _ = self.tx.send(ack.clone());
                 ack
@@ -225,6 +299,7 @@ pub fn spawn_background_services(hub: Arc<AppHub>) -> tokio::runtime::Runtime {
         .build()
         .expect("failed to build Tokio runtime");
 
+    // Axum HTTP + WebSocket server
     let server_hub = hub.clone();
     rt.spawn(async move {
         let port = server_hub.snapshot_config().port;
@@ -232,7 +307,7 @@ pub fn spawn_background_services(hub: Arc<AppHub>) -> tokio::runtime::Runtime {
             .route("/", get(serve_index))
             .route("/manifest.webmanifest", get(serve_manifest))
             .route("/icon.svg", get(serve_icon))
-            .route("/icons/{name}", get(serve_icon_png))
+            .route("/svg/{name}", get(serve_lucide_svg))
             .route("/api/health", get(serve_health))
             .route("/ws", get(ws_handler))
             .with_state(server_hub.clone());
@@ -256,6 +331,26 @@ pub fn spawn_background_services(hub: Arc<AppHub>) -> tokio::runtime::Runtime {
         }
     });
 
+    // Live Telemetry + Windows Audio State sampler (every 1.2s)
+    let tel_hub = hub.clone();
+    rt.spawn(async move {
+        let mut sampler = TelemetrySampler::default();
+        let mut interval = tokio::time::interval(std::time::Duration::from_millis(1200));
+        loop {
+            interval.tick().await;
+            let (rec_active, rec_secs) = tel_hub.recorder.status();
+            let obs_rec = tel_hub.obs_recording.load(Ordering::Relaxed);
+            let sample = sampler.sample(rec_active, rec_secs, obs_rec);
+            *tel_hub.telemetry.write().unwrap() = sample.clone();
+            tel_hub.bump_ui();
+            let _ = tel_hub.tx.send(ServerMessage::Telemetry {
+                telemetry: sample,
+                toggle_states: tel_hub.snapshot_toggles(),
+            });
+        }
+    });
+
+    // USB / Wi-Fi monitor (every 5s)
     let poll_hub = hub.clone();
     rt.spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
@@ -295,15 +390,16 @@ async fn serve_icon() -> Response {
         .into_response()
 }
 
-async fn serve_icon_png(AxumPath(name): AxumPath<String>) -> Response {
-    match icons::png_bytes(&name) {
+async fn serve_lucide_svg(AxumPath(name): AxumPath<String>) -> Response {
+    let key = icons::normalize_icon_key(&name);
+    match icons::load_svg_bytes(&key) {
         Some(bytes) => (
             StatusCode::OK,
             [
-                (header::CONTENT_TYPE, "image/png"),
+                (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
                 (header::CACHE_CONTROL, "public, max-age=86400"),
             ],
-            bytes,
+            bytes.into_owned(),
         )
             .into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
@@ -317,7 +413,7 @@ async fn serve_health(State(hub): State<Arc<AppHub>>) -> Json<HealthResponse> {
         version: env!("CARGO_PKG_VERSION"),
         port: cfg.port,
         connected_clients: hub.connected_clients.load(Ordering::Relaxed),
-        obs_recording: hub.obs_recording.load(Ordering::Relaxed),
+        recording_active: hub.recorder.status().0,
     })
 }
 
@@ -342,7 +438,8 @@ async fn handle_socket(socket: WebSocket, hub: Arc<AppHub>) {
 
     let init_msg = ServerMessage::Sync {
         config: hub.snapshot_config(),
-        obs_recording: hub.obs_recording.load(Ordering::Relaxed),
+        telemetry: hub.snapshot_telemetry(),
+        toggle_states: hub.snapshot_toggles(),
         connected_clients: count,
     };
     if let Ok(json) = serde_json::to_string(&init_msg) {
@@ -410,20 +507,21 @@ mod tests {
     #[test]
     fn protocol_messages_roundtrip_json() {
         let client_trigger: ClientMessage =
-            serde_json::from_str(r#"{"type":"trigger","button_id":"discord"}"#).unwrap();
+            serde_json::from_str(r#"{"type":"trigger","button_id":"sys_mic"}"#).unwrap();
         assert!(matches!(
             client_trigger,
-            ClientMessage::Trigger { button_id } if button_id == "discord"
+            ClientMessage::Trigger { button_id } if button_id == "sys_mic"
         ));
 
         let sync = ServerMessage::Sync {
             config: DeckConfig::default(),
-            obs_recording: false,
+            telemetry: SystemTelemetry::default(),
+            toggle_states: HashMap::new(),
             connected_clients: 1,
         };
         let encoded = serde_json::to_string(&sync).unwrap();
         assert!(encoded.contains("\"type\":\"sync\""));
-        assert!(encoded.contains("\"theme\":\"obsidian\""));
-        assert!(encoded.contains("\"default_keep_screen_on\":true"));
+        assert!(encoded.contains("\"theme\":\"dark\""));
+        assert!(encoded.contains("\"telemetry\""));
     }
 }

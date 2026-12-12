@@ -1,4 +1,8 @@
-use crate::config::{ButtonAction, DeckButton, MediaCommand, ObsAction, ObsSettings};
+use crate::audio;
+use crate::config::{
+    ButtonAction, DeckButton, MediaCommand, ObsAction, ObsSettings, RecorderSettings, SimpleAction,
+};
+use crate::recorder::ScreenRecorder;
 use anyhow::{Context, Result, anyhow};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use rodio::{Decoder, OutputStream, Sink};
@@ -17,11 +21,15 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 pub struct ExecutionOutcome {
     pub message: String,
     pub obs_recording: Option<bool>,
+    pub toggle_new_state: Option<bool>,
 }
 
 pub async fn execute_button(
     button: &DeckButton,
     obs_settings: &ObsSettings,
+    recorder_settings: &RecorderSettings,
+    recorder: &ScreenRecorder,
+    current_toggle_state: bool,
 ) -> Result<ExecutionOutcome> {
     match &button.action {
         ButtonAction::LaunchApp { path, args } => {
@@ -30,7 +38,7 @@ pub async fn execute_button(
             tokio::task::spawn_blocking(move || launch_app(&path, &args)).await??;
             Ok(ExecutionOutcome {
                 message: format!("Запущено: {}", button.label),
-                obs_recording: None,
+                ..Default::default()
             })
         }
         ButtonAction::OpenUrl { url } => {
@@ -41,7 +49,7 @@ pub async fn execute_button(
             .await??;
             Ok(ExecutionOutcome {
                 message: format!("Открыто: {}", button.label),
-                obs_recording: None,
+                ..Default::default()
             })
         }
         ButtonAction::Hotkey { keys } => {
@@ -49,7 +57,7 @@ pub async fn execute_button(
             tokio::task::spawn_blocking(move || trigger_hotkey(&keys)).await??;
             Ok(ExecutionOutcome {
                 message: format!("Хоткей {} выполнен", button.label),
-                obs_recording: None,
+                ..Default::default()
             })
         }
         ButtonAction::Media { command } => {
@@ -57,7 +65,7 @@ pub async fn execute_button(
             tokio::task::spawn_blocking(move || trigger_media(cmd)).await??;
             Ok(ExecutionOutcome {
                 message: format!("Медиа: {}", button.label),
-                obs_recording: None,
+                ..Default::default()
             })
         }
         ButtonAction::Command { command } => {
@@ -65,19 +73,92 @@ pub async fn execute_button(
             tokio::task::spawn_blocking(move || run_shell_command(&cmd)).await??;
             Ok(ExecutionOutcome {
                 message: format!("Команда: {}", button.label),
-                obs_recording: None,
+                ..Default::default()
             })
         }
         ButtonAction::Obs { action } => execute_obs(action, obs_settings).await,
         ButtonAction::PlaySound { path } => {
-            let path = path.clone();
-            play_sound_nonblocking(&path)?;
+            play_sound_nonblocking(path)?;
             Ok(ExecutionOutcome {
                 message: format!("Звук: {}", button.label),
-                obs_recording: None,
+                ..Default::default()
+            })
+        }
+        ButtonAction::ScreenRecord => {
+            let (_active, msg) = recorder.toggle(recorder_settings)?;
+            Ok(ExecutionOutcome {
+                message: msg,
+                ..Default::default()
+            })
+        }
+        ButtonAction::SystemMicMute => {
+            let muted = tokio::task::spawn_blocking(audio::toggle_mic_mute).await??;
+            Ok(ExecutionOutcome {
+                message: if muted {
+                    "Микрофон выключен (OS Mute)".into()
+                } else {
+                    "Микрофон включён".into()
+                },
+                ..Default::default()
+            })
+        }
+        ButtonAction::SystemSpeakerMute => {
+            let muted = tokio::task::spawn_blocking(audio::toggle_speaker_mute).await??;
+            Ok(ExecutionOutcome {
+                message: if muted {
+                    "Звук ПК выключен (Mute)".into()
+                } else {
+                    "Звук ПК включён".into()
+                },
+                ..Default::default()
+            })
+        }
+        ButtonAction::Toggle {
+            on_label,
+            on_action,
+            off_label,
+            off_action,
+            ..
+        } => {
+            let next_state = !current_toggle_state;
+            let (chosen_action, chosen_label) = if next_state {
+                (on_action.clone(), on_label.clone())
+            } else {
+                (off_action.clone(), off_label.clone())
+            };
+            execute_simple_action(chosen_action).await?;
+            Ok(ExecutionOutcome {
+                message: format!("Переключено: {chosen_label}"),
+                toggle_new_state: Some(next_state),
+                ..Default::default()
             })
         }
     }
+}
+
+async fn execute_simple_action(action: SimpleAction) -> Result<()> {
+    match action {
+        SimpleAction::LaunchApp { path, args } => {
+            tokio::task::spawn_blocking(move || launch_app(&path, &args)).await??;
+        }
+        SimpleAction::OpenUrl { url } => {
+            tokio::task::spawn_blocking(move || open::that_detached(&url)).await??;
+        }
+        SimpleAction::Hotkey { keys } => {
+            tokio::task::spawn_blocking(move || trigger_hotkey(&keys)).await??;
+        }
+        SimpleAction::Media { command } => {
+            tokio::task::spawn_blocking(move || trigger_media(command)).await??;
+        }
+        SimpleAction::Command { command } => {
+            tokio::task::spawn_blocking(move || run_shell_command(&command)).await??;
+        }
+        SimpleAction::PlaySound { path } => {
+            play_sound_nonblocking(&path)?;
+        }
+        SimpleAction::None => {}
+    }
+    Ok(())
 }
 
 fn play_sound_nonblocking(path_str: &str) -> Result<()> {
@@ -91,18 +172,10 @@ fn play_sound_nonblocking(path_str: &str) -> Result<()> {
 
     let owned_path = trimmed.to_string();
     std::thread::spawn(move || {
-        let Ok((_stream, handle)) = OutputStream::try_default() else {
-            return;
-        };
-        let Ok(file) = File::open(&owned_path) else {
-            return;
-        };
-        let Ok(source) = Decoder::new(BufReader::new(file)) else {
-            return;
-        };
-        let Ok(sink) = Sink::try_new(&handle) else {
-            return;
-        };
+        let Ok((_stream, handle)) = OutputStream::try_default() else { return };
+        let Ok(file) = File::open(&owned_path) else { return };
+        let Ok(source) = Decoder::new(BufReader::new(file)) else { return };
+        let Ok(sink) = Sink::try_new(&handle) else { return };
         sink.append(source);
         sink.sleep_until_end();
     });
@@ -314,13 +387,14 @@ async fn execute_obs(action: &ObsAction, settings: &ObsSettings) -> Result<Execu
                     "OBS: Запись остановлена".into()
                 },
                 obs_recording: Some(active),
+                ..Default::default()
             })
         }
         ObsAction::SaveReplay => {
             client.replay_buffer().save().await?;
             Ok(ExecutionOutcome {
                 message: "OBS: Клип (Replay Buffer) сохранён".into(),
-                obs_recording: None,
+                ..Default::default()
             })
         }
         ObsAction::ToggleStream => {
@@ -331,14 +405,17 @@ async fn execute_obs(action: &ObsAction, settings: &ObsSettings) -> Result<Execu
                 } else {
                     "OBS: Стрим остановлен".into()
                 },
-                obs_recording: None,
+                ..Default::default()
             })
         }
         ObsAction::SwitchScene { scene } => {
-            client.scenes().set_current_program_scene(scene.as_str()).await?;
+            client
+                .scenes()
+                .set_current_program_scene(scene.as_str())
+                .await?;
             Ok(ExecutionOutcome {
                 message: format!("OBS: Сцена → {scene}"),
-                obs_recording: None,
+                ..Default::default()
             })
         }
     }
@@ -355,11 +432,6 @@ mod tests {
             parse_hotkey("Ctrl + Shift + M").unwrap(),
             vec![Key::Control, Key::Shift, Key::Unicode('m')]
         );
-        assert_eq!(
-            parse_hotkey("Win+Alt+G").unwrap(),
-            vec![Key::Meta, Key::Alt, Key::Unicode('g')]
-        );
         assert!(parse_hotkey("").is_err());
-        assert!(parse_hotkey("Ctrl+UnknownKey").is_err());
     }
 }

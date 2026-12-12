@@ -1,68 +1,119 @@
-use gpui_kit::{Image, ImageFormat};
-use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use gpui_kit::AssetSource;
+use gpui_kit::assets::AllAssets;
+use std::borrow::Cow;
 
+/// Clean flat Lucide vector icon catalog (Apple / Linear / Raycast style).
 pub const ICON_CATALOG: &[(&str, &str)] = &[
-    ("discord", "Discord"),
-    ("youtube", "YouTube"),
-    ("clip", "Клип"),
-    ("record", "Запись"),
     ("mic", "Микрофон"),
-    ("screenshot", "Скриншот"),
-    ("twitch", "Twitch"),
-    ("telegram", "Telegram"),
-    ("system", "Система"),
-    ("media", "Медиа"),
-    ("sound", "Звук"),
+    ("mic-off", "Микрофон выкл"),
+    ("headphones", "Наушники"),
+    ("headphone-off", "Звук выкл"),
+    ("message-circle", "Чат / Discord"),
+    ("send", "Telegram"),
+    ("video", "Запись видео"),
+    ("circle-dot", "REC / Запись"),
+    ("clapperboard", "Клип"),
+    ("camera", "Скриншот"),
+    ("scissors", "Ножницы"),
+    ("radio", "Стрим / Live"),
+    ("tv", "Twitch / ТВ"),
+    ("play", "Плей / YouTube"),
+    ("pause", "Пауза"),
+    ("skip-forward", "Вперёд"),
+    ("skip-back", "Назад"),
+    ("music", "Музыка"),
+    ("volume-2", "Громче"),
+    ("volume-1", "Тише"),
+    ("volume-x", "Без звука"),
+    ("bell", "Звук SFX"),
+    ("globe", "Браузер / Сайт"),
+    ("search", "Поиск"),
+    ("mail", "Почта"),
+    ("languages", "Переводчик"),
+    ("sparkles", "ИИ / ChatGPT"),
+    ("gamepad-2", "Игры"),
     ("folder", "Папка"),
+    ("terminal", "Терминал"),
+    ("code", "Код / IDE"),
+    ("monitor", "Экран / ПК"),
+    ("cpu", "Система"),
+    ("activity", "Мониторинг"),
+    ("calculator", "Калькулятор"),
+    ("file-text", "Блокнот"),
+    ("clipboard", "Буфер обмена"),
+    ("copy", "Копировать"),
+    ("save", "Сохранить"),
+    ("undo-2", "Отменить"),
+    ("lock", "Блокировка"),
+    ("power", "Питание"),
+    ("settings", "Настройки"),
+    ("sliders-horizontal", "Микшер"),
+    ("layers", "Окна"),
+    ("layout-grid", "Сетка"),
+    ("zap", "Макрос"),
+    ("x", "Закрыть"),
 ];
 
-pub fn png_bytes(key: &str) -> Option<&'static [u8]> {
-    let clean = key.trim().trim_end_matches(".png").to_ascii_lowercase();
-    match clean.as_str() {
-        "logo" => Some(include_bytes!("../assets/icons/logo.png")),
-        "discord" => Some(include_bytes!("../assets/icons/discord.png")),
-        "youtube" => Some(include_bytes!("../assets/icons/youtube.png")),
-        "clip" => Some(include_bytes!("../assets/icons/clip.png")),
-        "record" => Some(include_bytes!("../assets/icons/record.png")),
-        "mic" => Some(include_bytes!("../assets/icons/mic.png")),
-        "screenshot" => Some(include_bytes!("../assets/icons/screenshot.png")),
-        "twitch" => Some(include_bytes!("../assets/icons/twitch.png")),
-        "telegram" => Some(include_bytes!("../assets/icons/telegram.png")),
-        "system" => Some(include_bytes!("../assets/icons/system.png")),
-        "media" => Some(include_bytes!("../assets/icons/media.png")),
-        "sound" => Some(include_bytes!("../assets/icons/sound.png")),
-        "folder" => Some(include_bytes!("../assets/icons/folder.png")),
-        _ => None,
+/// Map any legacy icon name or emoji to a verified Lucide SVG icon key.
+pub fn normalize_icon_key(raw: &str) -> String {
+    let trimmed = raw.trim().trim_end_matches(".svg").trim_end_matches(".png");
+    let lower = trimmed.to_ascii_lowercase();
+    let mapped = match lower.as_str() {
+        "discord" | "💬" => "message-circle",
+        "youtube" | "▶" | "⏯" => "play",
+        "clip" | "🎬" | "🎉" => "clapperboard",
+        "record" | "⏺" | "🔴" | "🎥" => "circle-dot",
+        "🎙" => "mic",
+        "🔇" => "volume-x",
+        "screenshot" | "📸" => "camera",
+        "twitch" | "📺" => "tv",
+        "📡" => "radio",
+        "telegram" | "✈" => "send",
+        "system" | "📊" | "🟢" => "cpu",
+        "media" | "🎵" => "music",
+        "⏮" => "skip-back",
+        "⏭" => "skip-forward",
+        "sound" | "🔊" | "🔔" => "bell",
+        "🔉" => "volume-1",
+        "📁" => "folder",
+        "🎮" => "gamepad-2",
+        "⚡" | "✨" => "zap",
+        "🎛" => "sliders-horizontal",
+        other => other,
+    };
+
+    if load_svg_bytes(mapped).is_some() {
+        mapped.to_string()
+    } else {
+        "zap".to_string()
     }
 }
 
-pub fn gpui_image(key: &str) -> Option<Arc<Image>> {
-    static CACHE: OnceLock<HashMap<&'static str, Arc<Image>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| {
-        let mut map = HashMap::new();
-        let all_keys = [
-            "logo",
-            "discord",
-            "youtube",
-            "clip",
-            "record",
-            "mic",
-            "screenshot",
-            "twitch",
-            "telegram",
-            "system",
-            "media",
-            "sound",
-            "folder",
-        ];
-        for k in all_keys {
-            if let Some(bytes) = png_bytes(k) {
-                map.insert(k, Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
-            }
+pub fn svg_asset_path(key: &str) -> String {
+    let clean = normalize_icon_key(key);
+    format!("icons/{clean}.svg")
+}
+
+pub fn load_svg_bytes(key: &str) -> Option<Cow<'static, [u8]>> {
+    let clean = key.trim().trim_end_matches(".svg").to_ascii_lowercase();
+    if clean.is_empty() || clean.contains("..") || clean.contains('/') || clean.contains('\\') {
+        return None;
+    }
+    let path = format!("icons/{clean}.svg");
+    AllAssets.load(&path).ok().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_catalog_icons_exist_in_lucide_assets() {
+        for (key, _) in ICON_CATALOG {
+            assert!(
+                load_svg_bytes(key).is_some(),
+                "missing bundled Lucide SVG for icon '{key}'"
+            );
         }
-        map
-    });
-    let clean = key.trim().trim_end_matches(".png").to_ascii_lowercase();
-    cache.get(clean.as_str()).cloned()
+    }
 }

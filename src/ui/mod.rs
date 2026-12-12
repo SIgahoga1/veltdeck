@@ -1,97 +1,98 @@
+use crate::audio;
 use crate::config::{
     ButtonAction, DeckButton, DeckConfig, DeckPage, DeckTheme, MediaCommand, ObsAction,
+    RecorderQuality, SimpleAction,
 };
 use crate::icons::{self, ICON_CATALOG};
+use crate::presets::{PRESET_CATEGORIES, PresetItem, all_presets, build_page_from_template, page_templates};
+use crate::recorder::resolve_output_dir;
 use crate::server::AppHub;
 use crate::usb_bridge::{QrMatrix, open_deck_on_android_usb, setup_adb_reverse};
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::TitleBar;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ObjectFit,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    StyledImage as _, Window, div, img, linear_color_stop, linear_gradient, px, rgb, rgba,
+    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb, rgba,
+    svg,
 };
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const ACCENT_PALETTE: &[(&str, &str)] = &[
-    ("#6366F1", "Indigo"),
-    ("#FF2E4C", "Crimson"),
-    ("#10B981", "Emerald"),
-    ("#EF4444", "Record"),
-    ("#A855F7", "Violet"),
-    ("#38BDF8", "Cyan"),
-    ("#F59E0B", "Amber"),
-    ("#EC4899", "Neon Pink"),
+    ("#5E6AD2", "Индиго"),
+    ("#10B981", "Зелёный"),
+    ("#3B82F6", "Синий"),
+    ("#EF4444", "Красный"),
+    ("#F59E0B", "Янтарь"),
+    ("#8B5CF6", "Фиолетовый"),
+    ("#0EA5E9", "Голубой"),
+    ("#64748B", "Графит"),
 ];
 
 #[derive(Debug, Clone, Copy)]
-struct StudioPalette {
+struct CalmPalette {
     bg: u32,
-    header: u32,
-    sidebar: u32,
-    panel: u32,
-    pad: u32,
-    key_top: u32,
-    key_bot: u32,
-    key_sel_top: u32,
-    key_sel_bot: u32,
+    surface: u32,
+    card: u32,
+    card_hover: u32,
+    card_selected: u32,
+    border: u32,
+    border_subtle: u32,
+    text: u32,
+    text_muted: u32,
     accent: u32,
-    accent_2: u32,
+    accent_text: u32,
+    danger: u32,
+    success: u32,
+    is_dark: bool,
 }
 
-fn palette_for(theme: DeckTheme) -> StudioPalette {
+fn palette_for(theme: DeckTheme) -> CalmPalette {
     match theme {
-        DeckTheme::Obsidian => StudioPalette {
-            bg: 0x07080D,
-            header: 0x0B0C14,
-            sidebar: 0x090A10,
-            panel: 0x0B0D14,
-            pad: 0x040508,
-            key_top: 0x161926,
-            key_bot: 0x0E1019,
-            key_sel_top: 0x1E2336,
-            key_sel_bot: 0x131624,
-            accent: 0x6366F1,
-            accent_2: 0x7C3AED,
+        DeckTheme::Dark => CalmPalette {
+            bg: 0x111215,
+            surface: 0x15171C,
+            card: 0x1C1E24,
+            card_hover: 0x22252D,
+            card_selected: 0x242834,
+            border: 0xFFFFFF18,
+            border_subtle: 0xFFFFFF0E,
+            text: 0xF3F4F6,
+            text_muted: 0x8A8F9E,
+            accent: 0x5E6AD2,
+            accent_text: 0xFFFFFF,
+            danger: 0xEF4444,
+            success: 0x10B981,
+            is_dark: true,
         },
-        DeckTheme::CyberAmber => StudioPalette {
-            bg: 0x080706,
-            header: 0x100E0B,
-            sidebar: 0x0C0A08,
-            panel: 0x100E0B,
-            pad: 0x050403,
-            key_top: 0x1C1813,
-            key_bot: 0x110E0B,
-            key_sel_top: 0x292219,
-            key_sel_bot: 0x18130E,
-            accent: 0xF59E0B,
-            accent_2: 0xD97706,
-        },
-        DeckTheme::ArcticGlass => StudioPalette {
-            bg: 0x060A12,
-            header: 0x0B1220,
-            sidebar: 0x080E1A,
-            panel: 0x0B1220,
-            pad: 0x04070D,
-            key_top: 0x142238,
-            key_bot: 0x0B1424,
-            key_sel_top: 0x1C2F4C,
-            key_sel_bot: 0x101D33,
-            accent: 0x38BDF8,
-            accent_2: 0x0284C7,
+        DeckTheme::Light => CalmPalette {
+            bg: 0xF4F5F7,
+            surface: 0xFFFFFF,
+            card: 0xFFFFFF,
+            card_hover: 0xF1F3F6,
+            card_selected: 0xEEF2FF,
+            border: 0x0F172A1C,
+            border_subtle: 0x0F172A0F,
+            text: 0x111827,
+            text_muted: 0x6B7280,
+            accent: 0x4F46E5,
+            accent_text: 0xFFFFFF,
+            danger: 0xDC2626,
+            success: 0x059669,
+            is_dark: false,
         },
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RightTab {
-    Inspector,
-    Connect,
+enum MainView {
+    Deck,
+    Presets,
+    Settings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +104,10 @@ enum DraftActionKind {
     Command,
     Obs,
     Sound,
+    ScreenRecord,
+    SystemMicMute,
+    SystemSpeakerMute,
+    Toggle,
 }
 
 impl DraftActionKind {
@@ -115,18 +120,26 @@ impl DraftActionKind {
             ButtonAction::Command { .. } => Self::Command,
             ButtonAction::Obs { .. } => Self::Obs,
             ButtonAction::PlaySound { .. } => Self::Sound,
+            ButtonAction::ScreenRecord => Self::ScreenRecord,
+            ButtonAction::SystemMicMute => Self::SystemMicMute,
+            ButtonAction::SystemSpeakerMute => Self::SystemSpeakerMute,
+            ButtonAction::Toggle { .. } => Self::Toggle,
         }
     }
 
     fn label(self) -> &'static str {
         match self {
-            Self::App => "APP",
-            Self::Url => "WEB",
-            Self::Hotkey => "KEY",
-            Self::Media => "MEDIA",
-            Self::Command => "CMD",
+            Self::App => "Программа",
+            Self::Url => "Сайт",
+            Self::Hotkey => "Хоткей",
+            Self::Media => "Медиа",
+            Self::Command => "Команда",
             Self::Obs => "OBS",
-            Self::Sound => "SFX",
+            Self::Sound => "Звук",
+            Self::ScreenRecord => "Запись экрана",
+            Self::SystemMicMute => "Мик OS",
+            Self::SystemSpeakerMute => "Звук OS",
+            Self::Toggle => "Переключатель",
         }
     }
 
@@ -134,22 +147,35 @@ impl DraftActionKind {
         match self {
             Self::App => "Путь к .exe или 'discord'",
             Self::Url => "https://www.youtube.com",
-            Self::Hotkey => "Alt+F10, Ctrl+Shift+M, Win+Alt+G",
+            Self::Hotkey => "Alt+F10, Ctrl+Shift+M, Win+Shift+S",
             Self::Media => "play_pause | next | prev | vol_up | vol_down | mute",
             Self::Command => "explorer %USERPROFILE%\\Videos",
             Self::Obs => "toggle_record | save_replay | toggle_stream | scene:Имя",
-            Self::Sound => "C:\\Windows\\Media\\tada.wav (.wav/.mp3/.ogg/.flac)",
+            Self::Sound => "C:\\Windows\\Media\\tada.wav",
+            Self::ScreenRecord => "Встроенная запись экрана MP4 (настраивается во вкладке Настройки)",
+            Self::SystemMicMute => "Реальный системный Mute микрофона Windows",
+            Self::SystemSpeakerMute => "Реальный системный Mute звука Windows",
+            Self::Toggle => "Настройте состояние ВКЛ и ВЫКЛ ниже",
         }
+    }
+
+    fn needs_target_input(self) -> bool {
+        !matches!(
+            self,
+            Self::ScreenRecord | Self::SystemMicMute | Self::SystemSpeakerMute | Self::Toggle
+        )
     }
 }
 
 pub struct VeltDeckStudio {
     hub: Arc<AppHub>,
     last_revision: usize,
+    view: MainView,
     active_page_idx: usize,
     selected_button_id: Option<String>,
-    right_tab: RightTab,
+    autostart_enabled: bool,
 
+    // Button Inspector state
     draft_kind: DraftActionKind,
     draft_accent: String,
     draft_icon: String,
@@ -157,34 +183,103 @@ pub struct VeltDeckStudio {
     badge_input: Entity<InputState>,
     target_input: Entity<InputState>,
 
+    // Toggle Inspector state (ON & OFF)
+    toggle_on_label: Entity<InputState>,
+    toggle_on_keys: Entity<InputState>,
+    toggle_on_icon: String,
+    toggle_on_accent: String,
+    toggle_off_label: Entity<InputState>,
+    toggle_off_keys: Entity<InputState>,
+    toggle_off_icon: String,
+    toggle_off_accent: String,
+
+    // Preset browser state
+    preset_search: Entity<InputState>,
+    preset_category: &'static str,
+
+    // Settings inputs
+    rec_dir_input: Entity<InputState>,
+    obs_host_input: Entity<InputState>,
+    obs_port_input: Entity<InputState>,
+    obs_pass_input: Entity<InputState>,
+
     status_banner: Option<(bool, String)>,
 }
 
 impl VeltDeckStudio {
     pub fn new(hub: Arc<AppHub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let label_input = cx.new(|cx| InputState::new(window, cx).placeholder("Название кнопки"));
-        let badge_input = cx.new(|cx| InputState::new(window, cx).placeholder("APP / ALT+F10"));
+        let badge_input = cx.new(|cx| InputState::new(window, cx).placeholder("Метка (опц.)"));
         let target_input = cx.new(|cx| InputState::new(window, cx).placeholder("Цель действия"));
 
+        let toggle_on_label = cx.new(|cx| InputState::new(window, cx).placeholder("Текст при ВКЛ"));
+        let toggle_on_keys = cx.new(|cx| InputState::new(window, cx).placeholder("Хоткей ВКЛ (Ctrl+Shift+M)"));
+        let toggle_off_label = cx.new(|cx| InputState::new(window, cx).placeholder("Текст при ВЫКЛ"));
+        let toggle_off_keys = cx.new(|cx| InputState::new(window, cx).placeholder("Хоткей ВЫКЛ (Ctrl+Shift+M)"));
+
+        let preset_search = cx.new(|cx| InputState::new(window, cx).placeholder("Поиск среди 58 пресетов…"));
+
         let cfg = hub.snapshot_config();
-        let first_btn = cfg
-            .pages
-            .first()
-            .and_then(|p| p.buttons.first())
-            .cloned();
+        let rec_dir_val = cfg.recorder.output_dir.clone();
+        let obs_host_val = cfg.obs.host.clone();
+        let obs_port_val = cfg.obs.port.to_string();
+        let obs_pass_val = cfg.obs.password.clone();
+
+        let rec_dir_input = cx.new(|cx| {
+            let mut s = InputState::new(window, cx).placeholder("По умолчанию: Videos\\VeltDeck");
+            if !rec_dir_val.is_empty() {
+                s.set_value(rec_dir_val, window, cx);
+            }
+            s
+        });
+        let obs_host_input = cx.new(|cx| {
+            let mut s = InputState::new(window, cx).placeholder("127.0.0.1");
+            s.set_value(obs_host_val, window, cx);
+            s
+        });
+        let obs_port_input = cx.new(|cx| {
+            let mut s = InputState::new(window, cx).placeholder("4455");
+            s.set_value(obs_port_val, window, cx);
+            s
+        });
+        let obs_pass_input = cx.new(|cx| {
+            let mut s = InputState::new(window, cx).placeholder("Пароль OBS WebSocket");
+            if !obs_pass_val.is_empty() {
+                s.set_value(obs_pass_val, window, cx);
+            }
+            s
+        });
+
+        let first_btn = cfg.pages.first().and_then(|p| p.buttons.first()).cloned();
+        let autostart_enabled = audio::is_autostart_enabled();
 
         let mut studio = Self {
             last_revision: hub.revision(),
             hub: hub.clone(),
+            view: MainView::Deck,
             active_page_idx: 0,
             selected_button_id: first_btn.as_ref().map(|b| b.id.clone()),
-            right_tab: RightTab::Inspector,
-            draft_kind: DraftActionKind::App,
-            draft_accent: "#6366F1".into(),
-            draft_icon: "discord".into(),
+            autostart_enabled,
+            draft_kind: DraftActionKind::SystemMicMute,
+            draft_accent: "#5E6AD2".into(),
+            draft_icon: "mic".into(),
             label_input,
             badge_input,
             target_input,
+            toggle_on_label,
+            toggle_on_keys,
+            toggle_on_icon: "mic-off".into(),
+            toggle_on_accent: "#EF4444".into(),
+            toggle_off_label,
+            toggle_off_keys,
+            toggle_off_icon: "mic".into(),
+            toggle_off_accent: "#5E6AD2".into(),
+            preset_search,
+            preset_category: "Все",
+            rec_dir_input,
+            obs_host_input,
+            obs_port_input,
+            obs_pass_input,
             status_banner: None,
         };
 
@@ -195,9 +290,9 @@ impl VeltDeckStudio {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(250))
+                    .timer(Duration::from_millis(300))
                     .await;
-                let keep_going = this
+                let ok = this
                     .update(cx, |studio, cx| {
                         let rev = studio.hub.revision();
                         if rev != studio.last_revision {
@@ -206,7 +301,7 @@ impl VeltDeckStudio {
                         }
                     })
                     .is_ok();
-                if !keep_going {
+                if !ok {
                     break;
                 }
             }
@@ -225,18 +320,68 @@ impl VeltDeckStudio {
         self.selected_button_id = Some(btn.id.clone());
         self.draft_kind = DraftActionKind::from_action(&btn.action);
         self.draft_accent = btn.accent.clone();
-        self.draft_icon = btn.icon.clone();
+        self.draft_icon = icons::normalize_icon_key(&btn.icon);
 
         let target = action_to_target_string(&btn.action);
         let label = btn.label.clone();
         let badge = btn.badge.clone();
 
-        self.label_input
-            .update(cx, |s, cx| s.set_value(label, window, cx));
-        self.badge_input
-            .update(cx, |s, cx| s.set_value(badge, window, cx));
-        self.target_input
-            .update(cx, |s, cx| s.set_value(target, window, cx));
+        self.label_input.update(cx, |s, cx| s.set_value(label, window, cx));
+        self.badge_input.update(cx, |s, cx| s.set_value(badge, window, cx));
+        self.target_input.update(cx, |s, cx| s.set_value(target, window, cx));
+
+        if let ButtonAction::Toggle {
+            on_label,
+            on_icon,
+            on_accent,
+            on_action,
+            off_label,
+            off_icon,
+            off_accent,
+            off_action,
+        } = &btn.action
+        {
+            self.toggle_on_icon = icons::normalize_icon_key(on_icon);
+            self.toggle_on_accent = on_accent.clone();
+            self.toggle_off_icon = icons::normalize_icon_key(off_icon);
+            self.toggle_off_accent = off_accent.clone();
+            let on_l = on_label.clone();
+            let off_l = off_label.clone();
+            let on_k = simple_action_to_str(on_action);
+            let off_k = simple_action_to_str(off_action);
+            self.toggle_on_label.update(cx, |s, cx| s.set_value(on_l, window, cx));
+            self.toggle_off_label.update(cx, |s, cx| s.set_value(off_l, window, cx));
+            self.toggle_on_keys.update(cx, |s, cx| s.set_value(on_k, window, cx));
+            self.toggle_off_keys.update(cx, |s, cx| s.set_value(off_k, window, cx));
+        } else {
+            self.toggle_on_label
+                .update(cx, |s, cx| s.set_value("Выключено".to_string(), window, cx));
+            self.toggle_off_label
+                .update(cx, |s, cx| s.set_value("Включено".to_string(), window, cx));
+            self.toggle_on_keys
+                .update(cx, |s, cx| s.set_value("Ctrl+Shift+M".to_string(), window, cx));
+            self.toggle_off_keys
+                .update(cx, |s, cx| s.set_value("Ctrl+Shift+M".to_string(), window, cx));
+            self.toggle_on_icon = "mic-off".into();
+            self.toggle_on_accent = "#EF4444".into();
+            self.toggle_off_icon = "mic".into();
+            self.toggle_off_accent = "#10B981".into();
+        }
+    }
+
+    fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut cfg = self.hub.snapshot_config();
+        cfg.theme = match cfg.theme {
+            DeckTheme::Dark => DeckTheme::Light,
+            DeckTheme::Light => DeckTheme::Dark,
+        };
+        let mode = match cfg.theme {
+            DeckTheme::Dark => ThemeMode::Dark,
+            DeckTheme::Light => ThemeMode::Light,
+        };
+        Theme::change(mode, Some(window), cx);
+        self.hub.update_config(cfg);
+        cx.notify();
     }
 
     fn select_page(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -245,28 +390,12 @@ impl VeltDeckStudio {
             return;
         }
         self.active_page_idx = idx;
+        self.view = MainView::Deck;
         if let Some(first) = cfg.pages[idx].buttons.first() {
             self.load_button_into_editor(first, window, cx);
         } else {
             self.selected_button_id = None;
         }
-        cx.notify();
-    }
-
-    fn set_theme(&mut self, theme: DeckTheme, cx: &mut Context<Self>) {
-        let mut cfg = self.hub.snapshot_config();
-        cfg.theme = theme;
-        self.hub.update_config(cfg);
-        self.status_banner = Some((true, format!("Тема переключена: {}", theme.label())));
-        cx.notify();
-    }
-
-    fn set_preferred_ip(&mut self, ip: String, cx: &mut Context<Self>) {
-        let mut cfg = self.hub.snapshot_config();
-        cfg.preferred_ip = Some(ip.clone());
-        self.hub.update_config(cfg);
-        self.hub.refresh_connection(false);
-        self.status_banner = Some((true, format!("Выбран сетевой адаптер: {ip}")));
         cx.notify();
     }
 
@@ -285,7 +414,25 @@ impl VeltDeckStudio {
             return;
         }
 
-        let action = target_string_to_action(self.draft_kind, &target);
+        let action = if self.draft_kind == DraftActionKind::Toggle {
+            let on_l = self.toggle_on_label.read(cx).value().trim().to_string();
+            let off_l = self.toggle_off_label.read(cx).value().trim().to_string();
+            let on_k = self.toggle_on_keys.read(cx).value().trim().to_string();
+            let off_k = self.toggle_off_keys.read(cx).value().trim().to_string();
+            ButtonAction::Toggle {
+                on_label: if on_l.is_empty() { format!("{label}: ВКЛ") } else { on_l },
+                on_icon: self.toggle_on_icon.clone(),
+                on_accent: self.toggle_on_accent.clone(),
+                on_action: parse_simple_action(&on_k),
+                off_label: if off_l.is_empty() { format!("{label}: ВЫКЛ") } else { off_l },
+                off_icon: self.toggle_off_icon.clone(),
+                off_accent: self.toggle_off_accent.clone(),
+                off_action: parse_simple_action(&off_k),
+            }
+        } else {
+            target_string_to_action(self.draft_kind, &target)
+        };
+
         let mut cfg = self.hub.snapshot_config();
         let mut updated = false;
         for page in &mut cfg.pages {
@@ -307,77 +454,98 @@ impl VeltDeckStudio {
 
         if updated {
             self.hub.update_config(cfg);
-            self.hub.push_log(
-                "STUDIO",
-                &label,
-                true,
-                "Синхронизировано с Android".into(),
-            );
-            self.status_banner = Some((true, format!("Сохранено и обновлено: {label}")));
+            self.status_banner = Some((true, format!("Сохранено: {label}")));
             cx.notify();
         }
     }
 
-    fn add_preset_button(&mut self, preset: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn add_preset_to_active_page(
+        &mut self,
+        preset: &PresetItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut cfg = self.hub.snapshot_config();
         if self.active_page_idx >= cfg.pages.len() {
             return;
         }
-        let id = format!(
-            "btn_{}",
-            chrono::Local::now().timestamp_millis() % 1_000_000
-        );
-        let new_btn = match preset {
-            "hotkey" => DeckButton {
-                id,
-                label: "Быстрый клип".into(),
-                icon: "clip".into(),
-                badge: "ALT+F10".into(),
-                accent: "#10B981".into(),
-                action: ButtonAction::Hotkey {
-                    keys: "Alt+F10".into(),
+        let btn = preset.to_button();
+        cfg.pages[self.active_page_idx].buttons.push(btn.clone());
+        let page_name = cfg.pages[self.active_page_idx].name.clone();
+        self.hub.update_config(cfg);
+        self.load_button_into_editor(&btn, window, cx);
+        self.status_banner = Some((
+            true,
+            format!("«{}» добавлено на страницу «{}»", preset.title, page_name),
+        ));
+        cx.notify();
+    }
+
+    fn add_template_page(
+        &mut self,
+        name: &str,
+        icon: &str,
+        ids: &[&str],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut cfg = self.hub.snapshot_config();
+        let page = build_page_from_template(name, icon, ids);
+        cfg.pages.push(page);
+        let new_idx = cfg.pages.len() - 1;
+        self.hub.update_config(cfg);
+        self.select_page(new_idx, window, cx);
+        self.status_banner = Some((true, format!("Добавлена готовая страница «{name}»")));
+        cx.notify();
+    }
+
+    fn add_blank_button(&mut self, as_toggle: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut cfg = self.hub.snapshot_config();
+        if self.active_page_idx >= cfg.pages.len() {
+            return;
+        }
+        let suffix = chrono::Local::now().timestamp_millis() % 1_000_000;
+        let btn = if as_toggle {
+            DeckButton {
+                id: format!("toggle_{suffix}"),
+                label: "Переключатель".into(),
+                icon: "mic".into(),
+                badge: "TOGGLE".into(),
+                accent: "#5E6AD2".into(),
+                action: ButtonAction::Toggle {
+                    on_label: "Выключено".into(),
+                    on_icon: "mic-off".into(),
+                    on_accent: "#EF4444".into(),
+                    on_action: SimpleAction::Hotkey { keys: "Ctrl+Shift+M".into() },
+                    off_label: "Включено".into(),
+                    off_icon: "mic".into(),
+                    off_accent: "#10B981".into(),
+                    off_action: SimpleAction::Hotkey { keys: "Ctrl+Shift+M".into() },
                 },
-            },
-            "sound" => DeckButton {
-                id,
-                label: "Звук SFX".into(),
-                icon: "sound".into(),
-                badge: "SFX".into(),
-                accent: "#EC4899".into(),
-                action: ButtonAction::PlaySound {
-                    path: "C:\\Windows\\Media\\tada.wav".into(),
-                },
-            },
-            _ => DeckButton {
-                id,
-                label: "Новый сайт".into(),
-                icon: "youtube".into(),
+            }
+        } else {
+            DeckButton {
+                id: format!("btn_{suffix}"),
+                label: "Новая кнопка".into(),
+                icon: "zap".into(),
                 badge: "WEB".into(),
-                accent: "#38BDF8".into(),
+                accent: "#5E6AD2".into(),
                 action: ButtonAction::OpenUrl {
                     url: "https://www.youtube.com".into(),
                 },
-            },
+            }
         };
-        cfg.pages[self.active_page_idx].buttons.push(new_btn.clone());
+        cfg.pages[self.active_page_idx].buttons.push(btn.clone());
         self.hub.update_config(cfg);
-        self.right_tab = RightTab::Inspector;
-        self.load_button_into_editor(&new_btn, window, cx);
-        self.status_banner = Some((true, format!("Добавлено: {}", new_btn.label)));
+        self.load_button_into_editor(&btn, window, cx);
         cx.notify();
     }
 
     fn move_selected_button(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let Some(selected_id) = self.selected_button_id.clone() else {
-            return;
-        };
+        let Some(selected_id) = self.selected_button_id.clone() else { return };
         let mut cfg = self.hub.snapshot_config();
-        let Some(page) = cfg.pages.get_mut(self.active_page_idx) else {
-            return;
-        };
-        let Some(pos) = page.buttons.iter().position(|b| b.id == selected_id) else {
-            return;
-        };
+        let Some(page) = cfg.pages.get_mut(self.active_page_idx) else { return };
+        let Some(pos) = page.buttons.iter().position(|b| b.id == selected_id) else { return };
         let new_pos = pos as isize + delta;
         if new_pos < 0 || new_pos >= page.buttons.len() as isize {
             return;
@@ -388,9 +556,7 @@ impl VeltDeckStudio {
     }
 
     fn delete_selected_button(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(selected_id) = self.selected_button_id.clone() else {
-            return;
-        };
+        let Some(selected_id) = self.selected_button_id.clone() else { return };
         let mut cfg = self.hub.snapshot_config();
         for page in &mut cfg.pages {
             page.buttons.retain(|b| b.id != selected_id);
@@ -415,19 +581,10 @@ impl VeltDeckStudio {
         let num = cfg.pages.len() + 1;
         cfg.pages.push(DeckPage {
             id: format!("page_{num}"),
-            name: format!("Профиль {num}"),
-            icon: "folder".into(),
+            name: format!("Страница {num}"),
+            icon: "layers".into(),
             columns: 3,
-            buttons: vec![DeckButton {
-                id: format!("btn_p{num}_1"),
-                label: "Быстрый старт".into(),
-                icon: "clip".into(),
-                badge: "WEB".into(),
-                accent: "#10B981".into(),
-                action: ButtonAction::OpenUrl {
-                    url: "https://www.google.com".into(),
-                },
-            }],
+            buttons: vec![],
         });
         let new_idx = cfg.pages.len() - 1;
         self.hub.update_config(cfg);
@@ -443,41 +600,48 @@ impl VeltDeckStudio {
         }
     }
 
+    fn set_preferred_ip(&mut self, ip: String, cx: &mut Context<Self>) {
+        let mut cfg = self.hub.snapshot_config();
+        cfg.preferred_ip = Some(ip.clone());
+        self.hub.update_config(cfg);
+        self.hub.refresh_connection(false);
+        self.status_banner = Some((true, format!("Выбран адаптер: {ip}")));
+        cx.notify();
+    }
+
+    fn save_app_settings(&mut self, cx: &mut Context<Self>) {
+        let mut cfg = self.hub.snapshot_config();
+        cfg.recorder.output_dir = self.rec_dir_input.read(cx).value().trim().to_string();
+        let host = self.obs_host_input.read(cx).value().trim().to_string();
+        if !host.is_empty() {
+            cfg.obs.host = host;
+        }
+        if let Ok(port) = self.obs_port_input.read(cx).value().trim().parse::<u16>() {
+            cfg.obs.port = port;
+        }
+        cfg.obs.password = self.obs_pass_input.read(cx).value().to_string();
+        self.hub.update_config(cfg);
+        self.status_banner = Some((true, "Настройки рекордера и OBS сохранены".into()));
+        cx.notify();
+    }
+
     fn test_trigger(&mut self, button_id: String, cx: &mut Context<Self>) {
         let hub = self.hub.clone();
         cx.background_executor()
             .spawn(async move {
-                let (btn_opt, obs_cfg) = {
-                    let cfg = hub.snapshot_config();
-                    (cfg.find_button(&button_id).cloned(), cfg.obs)
-                };
-                if let Some(btn) = btn_opt {
-                    let rt = tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build();
-                    if let Ok(rt) = rt {
-                        match rt.block_on(crate::executor::execute_button(&btn, &obs_cfg)) {
-                            Ok(outcome) => {
-                                if let Some(rec) = outcome.obs_recording {
-                                    hub.obs_recording.store(rec, Ordering::Relaxed);
-                                }
-                                hub.push_log("PC TEST", &btn.label, true, outcome.message);
-                            }
-                            Err(e) => {
-                                hub.push_log("PC TEST", &btn.label, false, e.to_string());
-                            }
-                        }
-                    }
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build();
+                if let Ok(rt) = rt {
+                    let _ = rt.block_on(hub.trigger_button(&button_id, "PC"));
                 }
             })
             .detach();
-        self.status_banner = Some((true, "Тестовый запуск выполнен".into()));
         cx.notify();
     }
 
     fn trigger_usb_bridge(&mut self, open_on_phone: bool, cx: &mut Context<Self>) {
-        let hub = self.hub.clone();
-        let port = hub.snapshot_config().port;
+        let port = self.hub.snapshot_config().port;
         let res = if open_on_phone {
             open_deck_on_android_usb(port)
         } else {
@@ -485,14 +649,14 @@ impl VeltDeckStudio {
         };
         match res {
             Ok(msg) => {
-                hub.refresh_connection(true);
-                hub.push_log("USB", "USB-мост", true, msg.clone());
+                self.hub.refresh_connection(true);
+                self.hub.push_log("USB", "USB-мост", true, msg.clone());
                 self.status_banner = Some((true, msg));
             }
             Err(err) => {
-                hub.refresh_connection(false);
+                self.hub.refresh_connection(false);
                 let msg = err.to_string();
-                hub.push_log("USB", "USB-мост", false, msg.clone());
+                self.hub.push_log("USB", "USB-мост", false, msg.clone());
                 self.status_banner = Some((false, msg));
             }
         }
@@ -502,22 +666,23 @@ impl VeltDeckStudio {
     fn render_titlebar(
         &self,
         cfg: &DeckConfig,
-        pal: StudioPalette,
+        pal: CalmPalette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let conn = self.hub.snapshot_connection();
+        let tel = self.hub.snapshot_telemetry();
         let clients = self.hub.connected_clients.load(Ordering::Relaxed);
-        let obs_rec = self.hub.obs_recording.load(Ordering::Relaxed);
-        let local_preview_url = format!("http://127.0.0.1:{}/?mode=usb", cfg.port);
-        let ip_label = conn
-            .wifi_ip
-            .clone()
-            .unwrap_or_else(|| "127.0.0.1".into());
+        let ip_label = conn.wifi_ip.clone().unwrap_or_else(|| "127.0.0.1".into());
+        let rec_label = if tel.recording_active {
+            format!("● Стоп {}", format_duration(tel.recording_seconds))
+        } else {
+            "Запись экрана".into()
+        };
 
         TitleBar::new()
-            .bg(rgb(pal.header))
+            .bg(rgb(pal.surface))
             .border_b_1()
-            .border_color(rgba(0xFFFFFF12))
+            .border_color(rgba(pal.border_subtle))
             .child(
                 div()
                     .flex_1()
@@ -527,98 +692,133 @@ impl VeltDeckStudio {
                     .justify_between()
                     .gap_4()
                     .child(
-                        // Brand mark + title
                         div()
                             .flex()
                             .items_center()
                             .gap_2()
-                            .when_some(icons::gpui_image("logo"), |el, logo| {
-                                el.child(
-                                    img(logo)
-                                        .size(px(22.0))
-                                        .rounded(px(6.0))
-                                        .object_fit(ObjectFit::Cover),
-                                )
-                            })
+                            .child(
+                                div()
+                                    .size(px(22.0))
+                                    .rounded(px(6.0))
+                                    .bg(rgb(pal.accent))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(lucide_svg("layout-grid", 13.0, pal.accent_text)),
+                            )
                             .child(
                                 div()
                                     .text_sm()
                                     .font_semibold()
-                                    .text_color(rgb(0xF8FAFC))
-                                    .child("VeltDeck Studio"),
+                                    .text_color(rgb(pal.text))
+                                    .child("VeltDeck"),
                             )
                             .child(
                                 div()
-                                    .px_2()
-                                    .py(px(1.0))
-                                    .rounded(px(6.0))
-                                    .bg(rgba(0xFFFFFF0D))
-                                    .border_1()
-                                    .border_color(rgba(0xFFFFFF18))
                                     .text_xs()
-                                    .text_color(rgb(0x94A3B8))
-                                    .child("v0.3"),
+                                    .text_color(rgb(pal.text_muted))
+                                    .child("1.0"),
                             ),
                     )
                     .child(
-                        // Live center status pills
+                        // Calm live telemetry & network status strip
                         div()
                             .flex()
                             .items_center()
-                            .gap_2()
-                            .child(status_pill(
-                                if clients > 0 { 0x10B981 } else { 0x64748B },
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(pal.text_muted))
+                                    .child(format!(
+                                        "CPU {}% · RAM {}% ({:.1}/{:.0} ГБ)",
+                                        tel.cpu_percent,
+                                        tel.ram_percent,
+                                        tel.ram_used_gb,
+                                        tel.ram_total_gb
+                                    )),
+                            )
+                            .child(status_dot_pill(
+                                pal,
+                                if clients > 0 { pal.success } else { pal.text_muted },
                                 if clients > 0 {
                                     format!("Android ({clients})")
                                 } else {
-                                    "Ожидание Android".into()
+                                    format!("LAN {ip_label}")
                                 },
-                            ))
-                            .child(status_pill(
-                                if conn.usb_bridge_active {
-                                    0x38BDF8
-                                } else {
-                                    0x10B981
-                                },
-                                if conn.usb_bridge_active {
-                                    format!("USB :{}", conn.port)
-                                } else {
-                                    format!("LAN {ip_label}:{}", conn.port)
-                                },
-                            ))
-                            .when(obs_rec, |el| el.child(status_pill(0xEF4444, "● OBS REC".into()))),
+                            )),
                     )
                     .child(
-                        // Smoked-glass quick actions
                         div()
                             .flex()
                             .items_center()
                             .gap_2()
                             .child(
-                                smoked_button("tb-preview", "Превью", px(24.0))
-                                    .on_click(move |_, _, _| {
-                                        let _ = open::that_detached(&local_preview_url);
-                                    }),
+                                div()
+                                    .id("tb-rec-toggle")
+                                    .h(px(24.0))
+                                    .px_2()
+                                    .rounded(px(7.0))
+                                    .cursor_pointer()
+                                    .bg(if tel.recording_active {
+                                        rgb(pal.danger)
+                                    } else {
+                                        rgb(pal.card)
+                                    })
+                                    .border_1()
+                                    .border_color(if tel.recording_active {
+                                        rgb(pal.danger)
+                                    } else {
+                                        rgba(pal.border)
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_xs()
+                                    .font_medium()
+                                    .text_color(if tel.recording_active {
+                                        rgb(0xFFFFFF)
+                                    } else {
+                                        rgb(pal.text)
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        match this.hub.toggle_screen_recording_now("STUDIO") {
+                                            Ok(m) => this.status_banner = Some((true, m)),
+                                            Err(e) => this.status_banner = Some((false, e)),
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(lucide_svg(
+                                        "circle-dot",
+                                        12.0,
+                                        if tel.recording_active { 0xFFFFFF } else { pal.danger },
+                                    ))
+                                    .child(rec_label),
                             )
                             .child(
-                                gradient_button(
-                                    "tb-connect",
-                                    if self.right_tab == RightTab::Connect {
-                                        "Редактор"
-                                    } else {
-                                        "QR / USB"
-                                    },
-                                    pal.accent,
-                                    pal.accent_2,
-                                    px(24.0),
-                                )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.right_tab = match this.right_tab {
-                                        RightTab::Inspector => RightTab::Connect,
-                                        RightTab::Connect => RightTab::Inspector,
-                                    };
-                                    cx.notify();
-                                })),
+                                div()
+                                    .id("tb-theme-toggle")
+                                    .h(px(24.0))
+                                    .px_2()
+                                    .rounded(px(7.0))
+                                    .cursor_pointer()
+                                    .bg(rgb(pal.card))
+                                    .border_1()
+                                    .border_color(rgba(pal.border))
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_xs()
+                                    .text_color(rgb(pal.text_muted))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.toggle_theme(window, cx);
+                                    }))
+                                    .child(lucide_svg(
+                                        if cfg.theme == DeckTheme::Dark { "sun" } else { "moon" },
+                                        12.0,
+                                        pal.text_muted,
+                                    ))
+                                    .child(cfg.theme.label()),
                             ),
                     ),
             )
@@ -627,25 +827,18 @@ impl VeltDeckStudio {
     fn render_sidebar(
         &self,
         cfg: &DeckConfig,
-        pal: StudioPalette,
+        pal: CalmPalette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let conn = self.hub.snapshot_connection();
-        let keep_screen = cfg.default_keep_screen_on;
-        let haptics = cfg.haptics_enabled;
-        let themes = [
-            DeckTheme::Obsidian,
-            DeckTheme::CyberAmber,
-            DeckTheme::ArcticGlass,
-        ];
+        let tel = self.hub.snapshot_telemetry();
 
         div()
-            .w(px(248.0))
+            .w(px(236.0))
             .h_full()
-            .bg(rgb(pal.sidebar))
+            .bg(rgb(pal.surface))
             .border_r_1()
-            .border_color(rgba(0xFFFFFF10))
-            .p_4()
+            .border_color(rgba(pal.border_subtle))
+            .p_3()
             .flex()
             .flex_col()
             .justify_between()
@@ -654,227 +847,235 @@ impl VeltDeckStudio {
                 div()
                     .flex()
                     .flex_col()
-                    .gap_3()
+                    .gap_4()
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(section_title("СТРАНИЦЫ ПУЛЬТА"))
-                            .child(
-                                smoked_button("btn-add-page", "+", px(24.0)).on_click(
-                                    cx.listener(|this, _, window, cx| {
-                                        this.add_new_page(window, cx);
-                                    }),
-                                ),
-                            ),
-                    )
-                    .child(
+                        // Primary Navigation (Linear style)
                         div()
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .children(cfg.pages.iter().enumerate().map(|(idx, page)| {
-                                let is_active = idx == self.active_page_idx;
-                                let count = page.buttons.len();
-                                let page_name = page.name.clone();
-                                let page_icon = page.icon.clone();
-                                div()
-                                    .id(SharedString::from(format!("page-nav-{idx}")))
-                                    .px_3()
-                                    .py_2()
-                                    .rounded(px(11.0))
-                                    .cursor_pointer()
-                                    .bg(if is_active {
-                                        linear_gradient(
-                                            90.,
-                                            linear_color_stop(rgb(pal.key_sel_top), 0.),
-                                            linear_color_stop(rgb(pal.key_bot), 1.),
-                                        )
-                                    } else {
-                                        rgba(0x00000000).into()
-                                    })
-                                    .border_1()
-                                    .border_color(if is_active {
-                                        rgb(pal.accent)
-                                    } else {
-                                        rgba(0xFFFFFF00)
-                                    })
-                                    .hover(|s| s.bg(rgb(pal.key_bot)))
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.select_page(idx, window, cx);
-                                    }))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_2()
-                                            .child(render_icon_element(&page_icon, 20.0))
-                                            .child(
-                                                div()
-                                                    .text_sm()
-                                                    .font_medium()
-                                                    .text_color(if is_active {
-                                                        rgb(0xF8FAFC)
-                                                    } else {
-                                                        rgb(0x94A3B8)
-                                                    })
-                                                    .child(page_name),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .px_2()
-                                            .py(px(1.0))
-                                            .rounded(px(6.0))
-                                            .bg(rgba(0xFFFFFF0C))
-                                            .text_xs()
-                                            .text_color(rgb(0x94A3B8))
-                                            .child(format!("{count}")),
-                                    )
-                            })),
+                            .child(self.nav_item("nav-deck", "layout-grid", "Пульт", MainView::Deck, pal, cx))
+                            .child(self.nav_item("nav-presets", "sparkles", "Пресеты (58)", MainView::Presets, pal, cx))
+                            .child(self.nav_item("nav-settings", "settings", "Настройки и QR", MainView::Settings, pal, cx)),
                     )
-                    .child(div().h(px(1.0)).my_1().bg(rgba(0xFFFFFF0E)))
-                    .child(section_title("ТЕМА СТУДИИ И ANDROID"))
+                    .child(div().h(px(1.0)).bg(rgba(pal.border_subtle)))
                     .child(
                         div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .children(themes.into_iter().map(|theme| {
-                                let active = cfg.theme == theme;
-                                let dot_color = palette_for(theme).accent;
-                                div()
-                                    .id(SharedString::from(format!("theme-{}", theme.id())))
-                                    .px_3()
-                                    .py(px(7.0))
-                                    .rounded(px(10.0))
-                                    .cursor_pointer()
-                                    .bg(if active {
-                                        rgb(pal.key_sel_top)
-                                    } else {
-                                        rgb(pal.key_bot)
-                                    })
-                                    .border_1()
-                                    .border_color(if active {
-                                        rgb(dot_color)
-                                    } else {
-                                        rgba(0xFFFFFF10)
-                                    })
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.set_theme(theme, cx);
-                                    }))
-                                    .child(div().size(px(8.0)).rounded_full().bg(rgb(dot_color)))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_medium()
-                                            .text_color(if active {
-                                                rgb(0xF8FAFC)
-                                            } else {
-                                                rgb(0x94A3B8)
-                                            })
-                                            .child(theme.label()),
-                                    )
-                            })),
-                    )
-                    .child(div().h(px(1.0)).my_1().bg(rgba(0xFFFFFF0E)))
-                    .child(section_title("РЕЖИМЫ ANDROID"))
-                    .child(
-                        div()
-                            .p_3()
-                            .rounded(px(13.0))
-                            .bg(rgb(pal.key_bot))
-                            .border_1()
-                            .border_color(rgba(0xFFFFFF10))
                             .flex()
                             .flex_col()
                             .gap_2()
                             .child(
-                                Switch::new("sw-keep-screen")
-                                    .label("Всегда экран")
-                                    .checked(keep_screen)
-                                    .on_change(cx.listener(|this, checked, _, cx| {
-                                        let mut cfg = this.hub.snapshot_config();
-                                        cfg.default_keep_screen_on = *checked;
-                                        this.hub.update_config(cfg);
-                                        cx.notify();
-                                    })),
+                                div()
+                                    .px_2()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(section_label("СТРАНИЦЫ", pal))
+                                    .child(
+                                        div()
+                                            .id("btn-add-page")
+                                            .px_2()
+                                            .py(px(2.0))
+                                            .rounded(px(6.0))
+                                            .cursor_pointer()
+                                            .hover(|s| s.bg(rgb(pal.card_hover)))
+                                            .text_xs()
+                                            .text_color(rgb(pal.text_muted))
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.add_new_page(window, cx);
+                                            }))
+                                            .child("+"),
+                                    ),
                             )
                             .child(
-                                Switch::new("sw-haptics")
-                                    .label("Тактильная вибрация")
-                                    .checked(haptics)
-                                    .on_change(cx.listener(|this, checked, _, cx| {
-                                        let mut cfg = this.hub.snapshot_config();
-                                        cfg.haptics_enabled = *checked;
-                                        this.hub.update_config(cfg);
-                                        cx.notify();
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .children(cfg.pages.iter().enumerate().map(|(idx, page)| {
+                                        let is_active = self.view == MainView::Deck && idx == self.active_page_idx;
+                                        let count = page.buttons.len();
+                                        let name = page.name.clone();
+                                        let icon = page.icon.clone();
+                                        div()
+                                            .id(SharedString::from(format!("page-nav-{idx}")))
+                                            .px_2()
+                                            .py(px(7.0))
+                                            .rounded(px(8.0))
+                                            .cursor_pointer()
+                                            .bg(if is_active {
+                                                rgb(pal.card_selected)
+                                            } else {
+                                                rgba(0x00000000)
+                                            })
+                                            .hover(|s| s.bg(rgb(pal.card_hover)))
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.select_page(idx, window, cx);
+                                            }))
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .child(lucide_svg(
+                                                        &icon,
+                                                        15.0,
+                                                        if is_active { pal.accent } else { pal.text_muted },
+                                                    ))
+                                                    .child(
+                                                        div()
+                                                            .text_sm()
+                                                            .font_medium()
+                                                            .text_color(if is_active {
+                                                                rgb(pal.text)
+                                                            } else {
+                                                                rgb(pal.text_muted)
+                                                            })
+                                                            .child(name),
+                                                    ),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(rgb(pal.text_muted))
+                                                    .child(format!("{count}")),
+                                            )
                                     })),
                             ),
                     ),
             )
             .child(
+                // Clean Live Hardware Status Mini-Card
                 div()
                     .p_3()
-                    .rounded(px(14.0))
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(rgb(pal.key_top), 0.),
-                        linear_color_stop(rgb(pal.key_bot), 1.),
-                    ))
+                    .rounded(px(12.0))
+                    .bg(rgb(pal.card))
                     .border_1()
-                    .border_color(rgba(0xFFFFFF14))
+                    .border_color(rgba(pal.border_subtle))
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(section_title("БЫСТРЫЙ USB / LAN"))
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(rgb(0x93C5FD))
-                            .child(conn.wifi_url.clone()),
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(lucide_svg(
+                                        if tel.mic_muted { "mic-off" } else { "mic" },
+                                        14.0,
+                                        if tel.mic_muted { pal.danger } else { pal.success },
+                                    ))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_medium()
+                                            .text_color(rgb(pal.text))
+                                            .child(if tel.mic_muted { "Микрофон выкл" } else { "Микрофон вкл" }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("sb-quick-mic")
+                                    .px_2()
+                                    .py(px(2.0))
+                                    .rounded(px(6.0))
+                                    .cursor_pointer()
+                                    .bg(rgb(pal.bg))
+                                    .border_1()
+                                    .border_color(rgba(pal.border))
+                                    .text_xs()
+                                    .text_color(rgb(pal.text_muted))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let _ = audio::toggle_mic_mute();
+                                        this.hub.broadcast_telemetry_now();
+                                        cx.notify();
+                                    }))
+                                    .child("Перекл."),
+                            ),
                     )
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(if conn.usb_bridge_active {
-                                rgb(0x34D399)
-                            } else {
-                                rgb(0x7C8296)
-                            })
-                            .child(conn.usb_status_note.clone()),
-                    )
-                    .child(
-                        gradient_button(
-                            "btn-sidebar-usb-open",
-                            "Открыть на Android (USB)",
-                            0x059669,
-                            0x10B981,
-                            px(32.0),
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.trigger_usb_bridge(true, cx);
-                        })),
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(lucide_svg(
+                                        if tel.speaker_muted { "volume-x" } else { "volume-2" },
+                                        14.0,
+                                        if tel.speaker_muted { pal.danger } else { pal.text_muted },
+                                    ))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(rgb(pal.text_muted))
+                                            .child(if tel.speaker_muted {
+                                                "Звук выкл".into()
+                                            } else {
+                                                format!("Громкость {}%", tel.speaker_volume)
+                                            }),
+                                    ),
+                            ),
                     ),
             )
     }
 
-    fn render_center_stage(
+    fn nav_item(
+        &self,
+        id: &'static str,
+        icon: &'static str,
+        label: &'static str,
+        target: MainView,
+        pal: CalmPalette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let active = self.view == target;
+        div()
+            .id(id)
+            .px_2()
+            .py(px(8.0))
+            .rounded(px(8.0))
+            .cursor_pointer()
+            .bg(if active { rgb(pal.card_selected) } else { rgba(0x00000000) })
+            .hover(|s| s.bg(rgb(pal.card_hover)))
+            .flex()
+            .items_center()
+            .gap_2()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.view = target;
+                cx.notify();
+            }))
+            .child(lucide_svg(icon, 16.0, if active { pal.accent } else { pal.text_muted }))
+            .child(
+                div()
+                    .text_sm()
+                    .font_medium()
+                    .text_color(if active { rgb(pal.text) } else { rgb(pal.text_muted) })
+                    .child(label),
+            )
+    }
+
+    fn render_deck_view(
         &self,
         cfg: &DeckConfig,
-        pal: StudioPalette,
+        pal: CalmPalette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let page = cfg.pages.get(self.active_page_idx);
         let cols = page.map(|p| p.columns.clamp(2, 4)).unwrap_or(3);
-        let obs_rec = self.hub.obs_recording.load(Ordering::Relaxed);
+        let tel = self.hub.snapshot_telemetry();
+        let toggles = self.hub.snapshot_toggles();
         let activity = self.hub.snapshot_activity();
 
         let rows: Vec<Vec<DeckButton>> = page
@@ -884,445 +1085,329 @@ impl VeltDeckStudio {
         div()
             .flex_1()
             .h_full()
-            .bg(rgb(pal.bg))
-            .p_5()
             .flex()
-            .flex_col()
-            .gap_3()
+            .flex_row()
             .child(
+                // Center Deck Stage
                 div()
+                    .flex_1()
+                    .h_full()
+                    .bg(rgb(pal.bg))
+                    .p_5()
                     .flex()
-                    .items_center()
-                    .justify_between()
+                    .flex_col()
+                    .gap_4()
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap_2()
-                            .when_some(page.map(|p| p.icon.clone()), |el, ic| {
-                                el.child(render_icon_element(&ic, 24.0))
-                            })
-                            .child(
-                                div()
-                                    .text_lg()
-                                    .font_semibold()
-                                    .text_color(rgb(0xF8FAFC))
-                                    .child(page.map(|p| p.name.clone()).unwrap_or_else(|| "Пульт".into())),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
+                            .justify_between()
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap_1()
-                                    .p(px(3.0))
-                                    .rounded(px(10.0))
-                                    .bg(rgb(pal.key_bot))
-                                    .border_1()
-                                    .border_color(rgba(0xFFFFFF12))
-                                    .children([2usize, 3, 4].into_iter().map(|c| {
-                                        let active = cols == c;
-                                        div()
-                                            .id(SharedString::from(format!("cols-{c}")))
-                                            .px_2()
-                                            .py(px(4.0))
-                                            .rounded(px(7.0))
-                                            .cursor_pointer()
-                                            .bg(if active {
-                                                rgb(pal.key_sel_top)
-                                            } else {
-                                                rgba(0x00000000)
-                                            })
-                                            .text_xs()
-                                            .font_medium()
-                                            .text_color(if active {
-                                                rgb(0xF8FAFC)
-                                            } else {
-                                                rgb(0x7C8296)
-                                            })
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.set_page_columns(c, cx);
-                                            }))
-                                            .child(format!("{c}×"))
-                                    })),
-                            )
-                            .child(
-                                smoked_button("btn-add-web", "+ Сайт", px(28.0)).on_click(
-                                    cx.listener(|this, _, window, cx| {
-                                        this.add_preset_button("web", window, cx);
-                                    }),
-                                ),
-                            )
-                            .child(
-                                smoked_button("btn-add-key", "+ Хоткей", px(28.0)).on_click(
-                                    cx.listener(|this, _, window, cx| {
-                                        this.add_preset_button("hotkey", window, cx);
-                                    }),
-                                ),
-                            )
-                            .child(
-                                gradient_button(
-                                    "btn-add-sfx",
-                                    "+ Звук",
-                                    pal.accent,
-                                    pal.accent_2,
-                                    px(28.0),
-                                )
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.add_preset_button("sound", window, cx);
-                                })),
-                            ),
-                    ),
-            )
-            .when_some(self.status_banner.clone(), |el, (ok, text)| {
-                el.child(
-                    div()
-                        .px_3()
-                        .py_2()
-                        .rounded(px(10.0))
-                        .bg(if ok {
-                            rgba(0x10B9811A)
-                        } else {
-                            rgba(0xEF44441F)
-                        })
-                        .border_1()
-                        .border_color(if ok {
-                            rgba(0x10B98155)
-                        } else {
-                            rgba(0xEF444466)
-                        })
-                        .text_xs()
-                        .text_color(if ok { rgb(0xA7F3D0) } else { rgb(0xFCA5A5) })
-                        .child(text),
-                )
-            })
-            .child(
-                // Recessed Hardware Deck Chassis
-                div()
-                    .flex_1()
-                    .p_5()
-                    .rounded(px(26.0))
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(rgb(pal.header), 0.),
-                        linear_color_stop(rgb(pal.pad), 1.),
-                    ))
-                    .border_1()
-                    .border_color(rgba(0xFFFFFF16))
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .children(rows.into_iter().enumerate().map(|(row_idx, row)| {
-                        div()
-                            .id(SharedString::from(format!("deck-row-{row_idx}")))
-                            .flex_1()
-                            .flex()
-                            .flex_row()
-                            .gap_4()
-                            .children(row.into_iter().map(|btn| {
-                                let is_selected = self
-                                    .selected_button_id
-                                    .as_deref()
-                                    == Some(btn.id.as_str());
-                                let accent_rgb = parse_hex_color(&btn.accent).unwrap_or(pal.accent);
-                                let is_rec_live = obs_rec
-                                    && matches!(
-                                        btn.action,
-                                        ButtonAction::Obs {
-                                            action: ObsAction::ToggleRecord
-                                        }
-                                    );
-                                let btn_for_click = btn.clone();
-                                let btn_id_for_test = btn.id.clone();
-
-                                // Beveled 3D Hardware Keycap
-                                div()
-                                    .id(SharedString::from(format!("key-{}", btn.id)))
-                                    .flex_1()
-                                    .min_h(px(126.0))
-                                    .p_3()
-                                    .rounded(px(20.0))
-                                    .cursor_pointer()
-                                    .bg(linear_gradient(
-                                        180.,
-                                        linear_color_stop(
-                                            rgb(if is_selected {
-                                                pal.key_sel_top
-                                            } else {
-                                                pal.key_top
-                                            }),
-                                            0.,
-                                        ),
-                                        linear_color_stop(
-                                            rgb(if is_selected {
-                                                pal.key_sel_bot
-                                            } else {
-                                                pal.key_bot
-                                            }),
-                                            1.,
-                                        ),
-                                    ))
-                                    .border_1()
-                                    .border_color(if is_rec_live {
-                                        rgb(0xEF4444)
-                                    } else if is_selected {
-                                        rgb(accent_rgb)
-                                    } else {
-                                        rgba(0xFFFFFF1A)
-                                    })
-                                    .hover(|s| s.border_color(rgb(accent_rgb)))
-                                    .flex()
-                                    .flex_col()
-                                    .justify_between()
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.right_tab = RightTab::Inspector;
-                                        this.load_button_into_editor(&btn_for_click, window, cx);
-                                        cx.notify();
-                                    }))
+                                    .gap_2()
                                     .child(
-                                        // Top micro-row: test button & badge
+                                        div()
+                                            .text_lg()
+                                            .font_semibold()
+                                            .text_color(rgb(pal.text))
+                                            .child(
+                                                page.map(|p| p.name.clone())
+                                                    .unwrap_or_else(|| "Пульт".into()),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
                                         div()
                                             .flex()
                                             .items_center()
-                                            .justify_between()
-                                            .child(
+                                            .gap_1()
+                                            .p(px(2.0))
+                                            .rounded(px(8.0))
+                                            .bg(rgb(pal.surface))
+                                            .border_1()
+                                            .border_color(rgba(pal.border_subtle))
+                                            .children([2usize, 3, 4].into_iter().map(|c| {
+                                                let active = cols == c;
                                                 div()
-                                                    .id(SharedString::from(format!(
-                                                        "test-btn-{}",
-                                                        btn.id
-                                                    )))
+                                                    .id(SharedString::from(format!("cols-{c}")))
                                                     .px_2()
-                                                    .py(px(2.0))
-                                                    .rounded(px(7.0))
-                                                    .bg(rgba(0xFFFFFF0A))
-                                                    .border_1()
-                                                    .border_color(rgba(0xFFFFFF12))
-                                                    .hover(|s| s.bg(rgba(0xFFFFFF1E)))
-                                                    .text_xs()
-                                                    .text_color(rgb(0xCBD5E1))
-                                                    .on_click(cx.listener(
-                                                        move |this, _, _, cx| {
-                                                            cx.stop_propagation();
-                                                            this.test_trigger(
-                                                                btn_id_for_test.clone(),
-                                                                cx,
-                                                            );
-                                                        },
-                                                    ))
-                                                    .child("▶"),
-                                            )
-                                            .child(
-                                                div()
-                                                    .px_2()
-                                                    .py(px(2.0))
-                                                    .rounded(px(7.0))
-                                                    .bg(rgba(0x00000075))
-                                                    .border_1()
-                                                    .border_color(rgba(0xFFFFFF14))
-                                                    .text_xs()
-                                                    .text_color(if is_rec_live {
-                                                        rgb(0xFCA5A5)
+                                                    .py(px(3.0))
+                                                    .rounded(px(6.0))
+                                                    .cursor_pointer()
+                                                    .bg(if active {
+                                                        rgb(pal.card_selected)
                                                     } else {
-                                                        rgb(0x94A3B8)
+                                                        rgba(0x00000000)
                                                     })
-                                                    .child(if is_rec_live {
-                                                        "● REC".to_string()
+                                                    .text_xs()
+                                                    .font_medium()
+                                                    .text_color(if active {
+                                                        rgb(pal.text)
                                                     } else {
-                                                        btn.badge.clone()
-                                                    }),
-                                            ),
+                                                        rgb(pal.text_muted)
+                                                    })
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.set_page_columns(c, cx);
+                                                    }))
+                                                    .child(format!("{c} кол."))
+                                            })),
                                     )
                                     .child(
-                                        // Center Nano Banana 3D Glass Icon + Crisp Label
+                                        calm_btn("btn-new-btn", "+ Кнопка", pal).on_click(
+                                            cx.listener(|this, _, window, cx| {
+                                                this.add_blank_button(false, window, cx);
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        calm_btn("btn-new-toggle", "+ Переключатель", pal)
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.add_blank_button(true, window, cx);
+                                            })),
+                                    )
+                                    .child(
+                                        primary_btn("btn-open-presets", "Пресеты (58)", pal)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.view = MainView::Presets;
+                                                cx.notify();
+                                            })),
+                                    ),
+                            ),
+                    )
+                    .when_some(self.status_banner.clone(), |el, (ok, text)| {
+                        el.child(status_banner_el(ok, text, pal))
+                    })
+                    .child(
+                        // Calm Grid Surface
+                        div()
+                            .flex_1()
+                            .p_4()
+                            .rounded(px(18.0))
+                            .bg(rgb(pal.surface))
+                            .border_1()
+                            .border_color(rgba(pal.border_subtle))
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .when(rows.is_empty(), |el| {
+                                el.items_center().justify_center().child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(rgb(pal.text_muted))
+                                        .child("На странице пока нет кнопок — добавьте из «Пресетов (58)»"),
+                                )
+                            })
+                            .children(rows.into_iter().enumerate().map(|(row_idx, row)| {
+                                div()
+                                    .id(SharedString::from(format!("deck-row-{row_idx}")))
+                                    .flex_1()
+                                    .flex()
+                                    .flex_row()
+                                    .gap_3()
+                                    .children(row.into_iter().map(|btn| {
+                                        let is_selected = self
+                                            .selected_button_id
+                                            .as_deref()
+                                            == Some(btn.id.as_str());
+
+                                        // Compute live visual state (OS mic/speaker, ScreenRecord timer, or Toggle ON/OFF)
+                                        let (disp_label, disp_icon, disp_accent_hex, disp_badge, is_alert) =
+                                            resolve_button_live_view(&btn, &tel, &toggles);
+                                        let accent_rgb = parse_hex_color(&disp_accent_hex)
+                                            .unwrap_or(pal.accent);
+                                        let btn_click = btn.clone();
+                                        let btn_id_test = btn.id.clone();
+
                                         div()
+                                            .id(SharedString::from(format!("key-{}", btn.id)))
+                                            .flex_1()
+                                            .min_h(px(108.0))
+                                            .p_3()
+                                            .rounded(px(14.0))
+                                            .cursor_pointer()
+                                            .bg(if is_selected {
+                                                rgb(pal.card_selected)
+                                            } else {
+                                                rgb(pal.card)
+                                            })
+                                            .border_1()
+                                            .border_color(if is_alert {
+                                                rgb(pal.danger)
+                                            } else if is_selected {
+                                                rgb(pal.accent)
+                                            } else {
+                                                rgba(pal.border)
+                                            })
+                                            .hover(|s| s.bg(rgb(pal.card_hover)))
                                             .flex()
                                             .flex_col()
-                                            .items_center()
-                                            .gap_2()
+                                            .justify_between()
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.load_button_into_editor(&btn_click, window, cx);
+                                                cx.notify();
+                                            }))
                                             .child(
                                                 div()
-                                                    .p(px(2.0))
-                                                    .rounded(px(16.0))
-                                                    .border_1()
-                                                    .border_color(rgba(0xFFFFFF16))
-                                                    .bg(rgb(0x090B12))
-                                                    .child(render_icon_element(&btn.icon, 54.0)),
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_between()
+                                                    .child(
+                                                        div()
+                                                            .id(SharedString::from(format!(
+                                                                "test-btn-{}",
+                                                                btn.id
+                                                            )))
+                                                            .size(px(24.0))
+                                                            .rounded(px(6.0))
+                                                            .bg(rgb(pal.bg))
+                                                            .border_1()
+                                                            .border_color(rgba(pal.border_subtle))
+                                                            .flex()
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .on_click(cx.listener(
+                                                                move |this, _, _, cx| {
+                                                                    cx.stop_propagation();
+                                                                    this.test_trigger(
+                                                                        btn_id_test.clone(),
+                                                                        cx,
+                                                                    );
+                                                                },
+                                                            ))
+                                                            .child(lucide_svg("play", 11.0, pal.text_muted)),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .px_2()
+                                                            .py(px(2.0))
+                                                            .rounded(px(6.0))
+                                                            .bg(if is_alert {
+                                                                rgba(0xEF444424)
+                                                            } else {
+                                                                rgb(pal.bg)
+                                                            })
+                                                            .text_xs()
+                                                            .text_color(if is_alert {
+                                                                rgb(pal.danger)
+                                                            } else {
+                                                                rgb(pal.text_muted)
+                                                            })
+                                                            .child(disp_badge),
+                                                    ),
                                             )
                                             .child(
                                                 div()
-                                                    .text_sm()
-                                                    .font_semibold()
-                                                    .text_color(rgb(0xF1F5F9))
-                                                    .child(btn.label.clone()),
-                                            ),
-                                    )
-                                    .child(
-                                        // Bottom Luminous LED Accent Bar
-                                        div()
-                                            .w_full()
-                                            .flex()
-                                            .justify_center()
-                                            .child(
-                                                div()
-                                                    .w(px(54.0))
-                                                    .h(px(3.5))
-                                                    .rounded_full()
-                                                    .bg(rgb(accent_rgb)),
-                                            ),
-                                    )
-                            }))
-                    })),
-            )
-            .child(
-                // Compact Live Activity Strip
-                div()
-                    .px_4()
-                    .py_2()
-                    .rounded(px(14.0))
-                    .bg(rgb(pal.panel))
-                    .border_1()
-                    .border_color(rgba(0xFFFFFF10))
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(section_title("ЖИВОЙ ЖУРНАЛ"))
-                    .children(activity.into_iter().take(3).map(|entry| {
+                                                    .flex()
+                                                    .flex_col()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .child(
+                                                        div()
+                                                            .size(px(40.0))
+                                                            .rounded(px(11.0))
+                                                            .bg(tint_rgba(accent_rgb, if pal.is_dark { 0x22 } else { 0x1A }))
+                                                            .flex()
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .child(lucide_svg(&disp_icon, 20.0, accent_rgb)),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_sm()
+                                                            .font_medium()
+                                                            .text_color(rgb(pal.text))
+                                                            .child(disp_label),
+                                                    ),
+                                            )
+                                            .child(div().h(px(2.0)))
+                                    }))
+                            })),
+                    )
+                    .child(
+                        // Minimal Activity Log
                         div()
+                            .px_3()
+                            .py_2()
+                            .rounded(px(12.0))
+                            .bg(rgb(pal.surface))
+                            .border_1()
+                            .border_color(rgba(pal.border_subtle))
                             .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_xs()
-                            .child(div().text_color(rgb(0x64748B)).child(entry.time))
-                            .child(
+                            .flex_col()
+                            .gap_1()
+                            .children(activity.into_iter().take(2).map(|entry| {
                                 div()
-                                    .px_1()
-                                    .rounded(px(4.0))
-                                    .bg(rgba(0xFFFFFF0D))
-                                    .text_color(if entry.ok {
-                                        rgb(0x34D399)
-                                    } else {
-                                        rgb(0xF87171)
-                                    })
-                                    .child(entry.source),
-                            )
-                            .child(
-                                div()
-                                    .font_medium()
-                                    .text_color(rgb(0xE2E8F0))
-                                    .child(entry.label),
-                            )
-                            .child(div().text_color(rgb(0x7C8296)).child(entry.detail))
-                    })),
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .text_xs()
+                                    .child(div().text_color(rgb(pal.text_muted)).child(entry.time))
+                                    .child(
+                                        div()
+                                            .font_medium()
+                                            .text_color(if entry.ok {
+                                                rgb(pal.text)
+                                            } else {
+                                                rgb(pal.danger)
+                                            })
+                                            .child(entry.label),
+                                    )
+                                    .child(div().text_color(rgb(pal.text_muted)).child(entry.detail))
+                            })),
+                    ),
             )
+            .child(self.render_inspector_panel(pal, cx))
     }
 
-    fn render_right_panel(
+    fn render_inspector_panel(
         &self,
-        cfg: &DeckConfig,
-        pal: StudioPalette,
+        pal: CalmPalette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        div()
-            .w(px(368.0))
-            .h_full()
-            .bg(rgb(pal.panel))
-            .border_l_1()
-            .border_color(rgba(0xFFFFFF10))
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .p(px(4.0))
-                    .rounded(px(12.0))
-                    .bg(rgb(pal.bg))
-                    .border_1()
-                    .border_color(rgba(0xFFFFFF12))
-                    .flex()
-                    .gap_1()
-                    .child(self.right_tab_btn("Редактор кнопки", RightTab::Inspector, pal, cx))
-                    .child(self.right_tab_btn("QR / USB Android", RightTab::Connect, pal, cx)),
-            )
-            .child(match self.right_tab {
-                RightTab::Inspector => self.render_inspector(pal, cx).into_any_element(),
-                RightTab::Connect => self.render_connect_panel(cfg, pal, cx).into_any_element(),
-            })
-    }
-
-    fn right_tab_btn(
-        &self,
-        title: &'static str,
-        tab: RightTab,
-        pal: StudioPalette,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let active = self.right_tab == tab;
-        div()
-            .id(SharedString::from(format!("rtab-{title}")))
-            .flex_1()
-            .py_2()
-            .rounded(px(9.0))
-            .cursor_pointer()
-            .bg(if active {
-                rgb(pal.key_sel_top)
-            } else {
-                rgba(0x00000000)
-            })
-            .border_1()
-            .border_color(if active {
-                rgb(pal.accent)
-            } else {
-                rgba(0xFFFFFF00)
-            })
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_xs()
-            .font_semibold()
-            .text_color(if active {
-                rgb(0xF8FAFC)
-            } else {
-                rgb(0x7C8296)
-            })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.right_tab = tab;
-                cx.notify();
-            }))
-            .child(title)
-    }
-
-    fn render_inspector(&self, pal: StudioPalette, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(selected_id) = self.selected_button_id.clone() else {
             return div()
-                .flex_1()
+                .w(px(356.0))
+                .h_full()
+                .bg(rgb(pal.surface))
+                .border_l_1()
+                .border_color(rgba(pal.border_subtle))
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_sm()
-                .text_color(rgb(0x7C8296))
-                .child("Выберите кнопку на сетке слева");
+                .text_color(rgb(pal.text_muted))
+                .child("Выберите кнопку для редактирования");
         };
 
-        let all_kinds = [
+        let is_toggle = self.draft_kind == DraftActionKind::Toggle;
+        let regular_kinds = [
             DraftActionKind::App,
             DraftActionKind::Url,
             DraftActionKind::Hotkey,
+            DraftActionKind::ScreenRecord,
+            DraftActionKind::SystemMicMute,
+            DraftActionKind::SystemSpeakerMute,
             DraftActionKind::Media,
-            DraftActionKind::Command,
             DraftActionKind::Obs,
             DraftActionKind::Sound,
+            DraftActionKind::Command,
         ];
         let accent_u32 = parse_hex_color(&self.draft_accent).unwrap_or(pal.accent);
-        let preview_title = self.label_input.read(cx).value().to_string();
 
         div()
-            .flex_1()
+            .w(px(356.0))
+            .h_full()
+            .bg(rgb(pal.surface))
+            .border_l_1()
+            .border_color(rgba(pal.border_subtle))
+            .p_4()
             .flex()
             .flex_col()
             .justify_between()
@@ -1333,112 +1418,197 @@ impl VeltDeckStudio {
                     .flex_col()
                     .gap_3()
                     .child(
-                        // Selected Keycap Live Preview Header
+                        // Header: Mode Switcher (Regular vs Toggle Switch) + Reorder
                         div()
-                            .p_3()
-                            .rounded(px(14.0))
-                            .bg(linear_gradient(
-                                180.,
-                                linear_color_stop(rgb(pal.key_top), 0.),
-                                linear_color_stop(rgb(pal.key_bot), 1.),
-                            ))
-                            .border_1()
-                            .border_color(rgb(accent_u32))
                             .flex()
                             .items_center()
                             .justify_between()
                             .child(
                                 div()
+                                    .p(px(2.0))
+                                    .rounded(px(8.0))
+                                    .bg(rgb(pal.bg))
+                                    .border_1()
+                                    .border_color(rgba(pal.border_subtle))
                                     .flex()
-                                    .items_center()
-                                    .gap_3()
-                                    .child(render_icon_element(&self.draft_icon, 44.0))
+                                    .gap_1()
                                     .child(
                                         div()
-                                            .flex()
-                                            .flex_col()
-                                            .child(
-                                                div()
-                                                    .text_sm()
-                                                    .font_semibold()
-                                                    .text_color(rgb(0xF8FAFC))
-                                                    .child(if preview_title.is_empty() {
-                                                        "Клавиша".into()
-                                                    } else {
-                                                        preview_title
-                                                    }),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(rgb(0x94A3B8))
-                                                    .child(format!("Тип: {}", self.draft_kind.label())),
-                                            ),
+                                            .id("mode-regular")
+                                            .px_2()
+                                            .py(px(4.0))
+                                            .rounded(px(6.0))
+                                            .cursor_pointer()
+                                            .bg(if !is_toggle { rgb(pal.card_selected) } else { rgba(0x00000000) })
+                                            .text_xs()
+                                            .font_medium()
+                                            .text_color(if !is_toggle { rgb(pal.text) } else { rgb(pal.text_muted) })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                if this.draft_kind == DraftActionKind::Toggle {
+                                                    this.draft_kind = DraftActionKind::Hotkey;
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child("Кнопка"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("mode-toggle")
+                                            .px_2()
+                                            .py(px(4.0))
+                                            .rounded(px(6.0))
+                                            .cursor_pointer()
+                                            .bg(if is_toggle { rgb(pal.card_selected) } else { rgba(0x00000000) })
+                                            .text_xs()
+                                            .font_medium()
+                                            .text_color(if is_toggle { rgb(pal.text) } else { rgb(pal.text_muted) })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.draft_kind = DraftActionKind::Toggle;
+                                                cx.notify();
+                                            }))
+                                            .child("Переключатель"),
                                     ),
                             )
                             .child(
                                 div()
                                     .flex()
                                     .gap_1()
-                                    .child(
-                                        smoked_button("btn-mv-l", "←", px(26.0)).on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.move_selected_button(-1, cx);
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        smoked_button("btn-mv-r", "→", px(26.0)).on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.move_selected_button(1, cx);
-                                            }),
-                                        ),
-                                    ),
+                                    .child(calm_btn("mv-l", "←", pal).on_click(cx.listener(|this, _, _, cx| {
+                                        this.move_selected_button(-1, cx);
+                                    })))
+                                    .child(calm_btn("mv-r", "→", pal).on_click(cx.listener(|this, _, _, cx| {
+                                        this.move_selected_button(1, cx);
+                                    }))),
                             ),
                     )
                     .child(
                         div()
                             .flex()
                             .gap_2()
-                            .child(div().flex_1().child(field_block("Название", Input::new(&self.label_input))))
-                            .child(div().w(px(108.0)).child(field_block("Бейдж", Input::new(&self.badge_input)))),
+                            .child(div().flex_1().child(field_block("Название", Input::new(&self.label_input), pal)))
+                            .child(div().w(px(100.0)).child(field_block("Метка", Input::new(&self.badge_input), pal))),
                     )
+                    .when(!is_toggle, |el| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(section_label("ДЕЙСТВИЕ", pal))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_wrap()
+                                        .gap_1()
+                                        .children(regular_kinds.into_iter().map(|kind| {
+                                            let active = self.draft_kind == kind;
+                                            div()
+                                                .id(SharedString::from(format!("kind-{}", kind.label())))
+                                                .px_2()
+                                                .py(px(4.0))
+                                                .rounded(px(7.0))
+                                                .cursor_pointer()
+                                                .bg(if active { rgb(pal.card_selected) } else { rgb(pal.bg) })
+                                                .border_1()
+                                                .border_color(if active { rgb(pal.accent) } else { rgba(pal.border_subtle) })
+                                                .text_xs()
+                                                .text_color(if active { rgb(pal.text) } else { rgb(pal.text_muted) })
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.draft_kind = kind;
+                                                    cx.notify();
+                                                }))
+                                                .child(kind.label())
+                                        })),
+                                ),
+                        )
+                        .when(self.draft_kind.needs_target_input(), |inner| {
+                            inner.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(field_block("Параметр", Input::new(&self.target_input), pal))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(rgb(pal.text_muted))
+                                            .child(self.draft_kind.target_hint()),
+                                    ),
+                            )
+                        })
+                        .when(!self.draft_kind.needs_target_input(), |inner| {
+                            inner.child(
+                                div()
+                                    .p_2()
+                                    .rounded(px(8.0))
+                                    .bg(rgb(pal.bg))
+                                    .text_xs()
+                                    .text_color(rgb(pal.text_muted))
+                                    .child(self.draft_kind.target_hint()),
+                            )
+                        })
+                    })
+                    .when(is_toggle, |el| {
+                        el.child(
+                            div()
+                                .p_3()
+                                .rounded(px(12.0))
+                                .bg(rgb(pal.bg))
+                                .border_1()
+                                .border_color(rgba(pal.border_subtle))
+                                .flex()
+                                .flex_col()
+                                .gap_2()
+                                .child(section_label("СОСТОЯНИЕ 1 (ВКЛ / АКТИВНО)", pal))
+                                .child(Input::new(&self.toggle_on_label))
+                                .child(Input::new(&self.toggle_on_keys))
+                                .child(div().h(px(1.0)).my_1().bg(rgba(pal.border_subtle)))
+                                .child(section_label("СОСТОЯНИЕ 2 (ВЫКЛ / ОБЫЧНО)", pal))
+                                .child(Input::new(&self.toggle_off_label))
+                                .child(Input::new(&self.toggle_off_keys))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(pal.text_muted))
+                                        .child("Укажите хоткей (например Ctrl+Shift+M для Discord), URL (https://…) или команду"),
+                                ),
+                        )
+                    })
                     .child(
-                        // 12-Icon Nano Banana Visual Picker
+                        // Compact Clean Vector Icon Picker
                         div()
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .child(section_title("3D ИКОНКА (NANO BANANA PACK)"))
+                            .child(section_label("ИКОНКА", pal))
                             .child(
                                 div()
                                     .flex()
                                     .flex_wrap()
                                     .gap_1()
-                                    .children(ICON_CATALOG.iter().map(|(key, _label)| {
-                                        let active = self.draft_icon.eq_ignore_ascii_case(key);
+                                    .children(ICON_CATALOG.iter().take(24).map(|(key, _)| {
+                                        let active = self.draft_icon == *key;
                                         let key_owned = (*key).to_string();
                                         div()
-                                            .id(SharedString::from(format!("pick-icon-{key}")))
-                                            .p(px(4.0))
-                                            .rounded(px(10.0))
+                                            .id(SharedString::from(format!("ic-{key}")))
+                                            .size(px(30.0))
+                                            .rounded(px(7.0))
                                             .cursor_pointer()
-                                            .bg(if active {
-                                                rgb(pal.key_sel_top)
-                                            } else {
-                                                rgb(pal.key_bot)
-                                            })
+                                            .bg(if active { rgb(pal.card_selected) } else { rgb(pal.bg) })
                                             .border_1()
-                                            .border_color(if active {
-                                                rgb(accent_u32)
-                                            } else {
-                                                rgba(0xFFFFFF12)
-                                            })
+                                            .border_color(if active { rgb(accent_u32) } else { rgba(pal.border_subtle) })
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.draft_icon = key_owned.clone();
                                                 cx.notify();
                                             }))
-                                            .child(render_icon_element(key, 36.0))
+                                            .child(lucide_svg(
+                                                key,
+                                                15.0,
+                                                if active { accent_u32 } else { pal.text_muted },
+                                            ))
                                     })),
                             ),
                     )
@@ -1447,86 +1617,23 @@ impl VeltDeckStudio {
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .child(section_title("ТИП ДЕЙСТВИЯ"))
+                            .child(section_label("АКЦЕНТ", pal))
                             .child(
                                 div()
                                     .flex()
-                                    .flex_wrap()
-                                    .gap_1()
-                                    .children(all_kinds.into_iter().map(|kind| {
-                                        let active = self.draft_kind == kind;
-                                        div()
-                                            .id(SharedString::from(format!("kind-{}", kind.label())))
-                                            .px_2()
-                                            .py_1()
-                                            .rounded(px(8.0))
-                                            .cursor_pointer()
-                                            .bg(if active {
-                                                rgb(pal.key_sel_top)
-                                            } else {
-                                                rgb(pal.key_bot)
-                                            })
-                                            .border_1()
-                                            .border_color(if active {
-                                                rgb(pal.accent)
-                                            } else {
-                                                rgba(0xFFFFFF12)
-                                            })
-                                            .text_xs()
-                                            .font_semibold()
-                                            .text_color(if active {
-                                                rgb(0xF8FAFC)
-                                            } else {
-                                                rgb(0x94A3B8)
-                                            })
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.draft_kind = kind;
-                                                cx.notify();
-                                            }))
-                                            .child(kind.label())
-                                    })),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(field_block("Параметр действия", Input::new(&self.target_input)))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(0x64748B))
-                                    .child(self.draft_kind.target_hint()),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(section_title("ЦВЕТ LED-СВЕЧЕНИЯ"))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
                                     .gap_2()
-                                    .children(ACCENT_PALETTE.iter().map(|(hex, _name)| {
-                                        let color_u32 = parse_hex_color(hex).unwrap_or(pal.accent);
+                                    .children(ACCENT_PALETTE.iter().map(|(hex, _)| {
+                                        let c = parse_hex_color(hex).unwrap_or(pal.accent);
                                         let selected = self.draft_accent.eq_ignore_ascii_case(hex);
                                         let hex_owned = (*hex).to_string();
                                         div()
-                                            .id(SharedString::from(format!("swatch-{hex}")))
-                                            .size(px(26.0))
+                                            .id(SharedString::from(format!("sw-{hex}")))
+                                            .size(px(22.0))
                                             .rounded_full()
                                             .cursor_pointer()
-                                            .bg(rgb(color_u32))
+                                            .bg(rgb(c))
                                             .border_2()
-                                            .border_color(if selected {
-                                                rgb(0xFFFFFF)
-                                            } else {
-                                                rgba(0x00000055)
-                                            })
+                                            .border_color(if selected { rgb(pal.text) } else { rgba(0x00000000) })
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.draft_accent = hex_owned.clone();
                                                 cx.notify();
@@ -1539,21 +1646,15 @@ impl VeltDeckStudio {
                 div()
                     .pt_3()
                     .border_t_1()
-                    .border_color(rgba(0xFFFFFF10))
+                    .border_color(rgba(pal.border_subtle))
                     .flex()
                     .flex_col()
                     .gap_2()
                     .child(
-                        gradient_button(
-                            "btn-save-key",
-                            "Сохранить и обновить Android",
-                            pal.accent,
-                            pal.accent_2,
-                            px(36.0),
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.save_selected_button(cx);
-                        })),
+                        primary_btn("btn-save-key", "Сохранить и синхронизировать", pal)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.save_selected_button(cx);
+                            })),
                     )
                     .child(
                         div()
@@ -1561,178 +1662,627 @@ impl VeltDeckStudio {
                             .gap_2()
                             .child(
                                 div().flex_1().child(
-                                    gradient_button(
-                                        "btn-test-selected",
-                                        "▶ Тест на ПК",
-                                        0x059669,
-                                        0x10B981,
-                                        px(32.0),
-                                    )
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.test_trigger(selected_id.clone(), cx);
-                                    })),
+                                    calm_btn("btn-test-key", "Выполнить тест", pal).on_click(
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.test_trigger(selected_id.clone(), cx);
+                                        }),
+                                    ),
                                 ),
                             )
                             .child(
-                                danger_button("btn-delete-selected", "Удалить", px(32.0))
+                                div()
+                                    .id("btn-del-key")
+                                    .h(px(30.0))
+                                    .px_3()
+                                    .rounded(px(8.0))
+                                    .cursor_pointer()
+                                    .bg(rgba(0xEF44441A))
+                                    .border_1()
+                                    .border_color(rgba(0xEF444444))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_xs()
+                                    .font_medium()
+                                    .text_color(rgb(pal.danger))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.delete_selected_button(window, cx);
-                                    })),
+                                    }))
+                                    .child("Удалить"),
                             ),
                     ),
             )
     }
 
-    fn render_connect_panel(
+    fn render_presets_view(&self, pal: CalmPalette, cx: &mut Context<Self>) -> impl IntoElement {
+        let query = self.preset_search.read(cx).value().trim().to_ascii_lowercase();
+        let all = all_presets();
+        let filtered: Vec<PresetItem> = all
+            .into_iter()
+            .filter(|p| {
+                let cat_ok = self.preset_category == "Все" || p.category == self.preset_category;
+                let q_ok = query.is_empty()
+                    || p.title.to_ascii_lowercase().contains(&query)
+                    || p.subtitle.to_ascii_lowercase().contains(&query)
+                    || p.category.to_ascii_lowercase().contains(&query);
+                cat_ok && q_ok
+            })
+            .collect();
+
+        let rows: Vec<Vec<PresetItem>> = filtered.chunks(3).map(|c| c.to_vec()).collect();
+        let templates = page_templates();
+
+        div()
+            .id("presets-scroll")
+            .flex_1()
+            .h_full()
+            .overflow_y_scroll()
+            .bg(rgb(pal.bg))
+            .p_5()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_4()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_lg()
+                                    .font_semibold()
+                                    .text_color(rgb(pal.text))
+                                    .child("Библиотека пресетов"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(pal.text_muted))
+                                    .child("58 готовых кнопок и переключателей — добавляй на пульт в один клик"),
+                            ),
+                    )
+                    .child(div().w(px(280.0)).child(Input::new(&self.preset_search))),
+            )
+            .when_some(self.status_banner.clone(), |el, (ok, text)| {
+                el.child(status_banner_el(ok, text, pal))
+            })
+            .child(
+                // Full Page Templates Bar
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(section_label("ГОТОВЫЕ СТРАНИЦЫ (ДОБАВИТЬ ЦЕЛИКОМ)", pal))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .children(templates.into_iter().map(|(name, icon, ids)| {
+                                div()
+                                    .id(SharedString::from(format!("tpl-{name}")))
+                                    .px_3()
+                                    .py_2()
+                                    .rounded(px(10.0))
+                                    .cursor_pointer()
+                                    .bg(rgb(pal.card))
+                                    .border_1()
+                                    .border_color(rgba(pal.border))
+                                    .hover(|s| s.bg(rgb(pal.card_hover)))
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.add_template_page(name, icon, &ids, window, cx);
+                                    }))
+                                    .child(lucide_svg(icon, 15.0, pal.accent))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_medium()
+                                            .text_color(rgb(pal.text))
+                                            .child(format!("+ Страница «{name}»")),
+                                    )
+                            })),
+                    ),
+            )
+            .child(
+                // Category Filter Tabs
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(PRESET_CATEGORIES.iter().map(|&cat| {
+                        let active = self.preset_category == cat;
+                        div()
+                            .id(SharedString::from(format!("cat-{cat}")))
+                            .px_3()
+                            .py(px(5.0))
+                            .rounded(px(8.0))
+                            .cursor_pointer()
+                            .bg(if active { rgb(pal.accent) } else { rgb(pal.surface) })
+                            .border_1()
+                            .border_color(if active { rgb(pal.accent) } else { rgba(pal.border_subtle) })
+                            .text_xs()
+                            .font_medium()
+                            .text_color(if active { rgb(pal.accent_text) } else { rgb(pal.text_muted) })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.preset_category = cat;
+                                cx.notify();
+                            }))
+                            .child(cat)
+                    })),
+            )
+            .child(
+                // 3-Column Preset Cards
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(rows.into_iter().enumerate().map(|(r_idx, row)| {
+                        div()
+                            .id(SharedString::from(format!("prow-{r_idx}")))
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .children(row.into_iter().map(|preset| {
+                                let acc = parse_hex_color(preset.accent).unwrap_or(pal.accent);
+                                let preset_click = preset.clone();
+                                div()
+                                    .id(SharedString::from(preset.id))
+                                    .flex_1()
+                                    .p_3()
+                                    .rounded(px(12.0))
+                                    .bg(rgb(pal.card))
+                                    .border_1()
+                                    .border_color(rgba(pal.border_subtle))
+                                    .hover(|s| s.bg(rgb(pal.card_hover)))
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_3()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_3()
+                                            .child(
+                                                div()
+                                                    .size(px(36.0))
+                                                    .rounded(px(9.0))
+                                                    .bg(tint_rgba(acc, if pal.is_dark { 0x22 } else { 0x18 }))
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .child(lucide_svg(preset.icon, 18.0, acc)),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .child(
+                                                        div()
+                                                            .text_sm()
+                                                            .font_medium()
+                                                            .text_color(rgb(pal.text))
+                                                            .child(preset.title),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(rgb(pal.text_muted))
+                                                            .child(preset.subtitle),
+                                                    ),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("add-{}", preset.id)))
+                                            .px_2()
+                                            .py(px(5.0))
+                                            .rounded(px(7.0))
+                                            .cursor_pointer()
+                                            .bg(rgb(pal.bg))
+                                            .border_1()
+                                            .border_color(rgba(pal.border))
+                                            .hover(|s| s.border_color(rgb(pal.accent)))
+                                            .text_xs()
+                                            .font_medium()
+                                            .text_color(rgb(pal.text))
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.add_preset_to_active_page(&preset_click, window, cx);
+                                            }))
+                                            .child("+ Добавить"),
+                                    )
+                            }))
+                    })),
+            )
+    }
+
+    fn render_settings_view(
         &self,
         cfg: &DeckConfig,
-        pal: StudioPalette,
+        pal: CalmPalette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let conn = self.hub.snapshot_connection();
         let qr = QrMatrix::generate(&conn.wifi_url).ok();
+        let caps = self.hub.recorder.capabilities();
+        let (rec_active, rec_secs) = self.hub.recorder.status();
+        let rec_dir_resolved = resolve_output_dir(&cfg.recorder.output_dir);
 
         div()
+            .id("settings-scroll")
             .flex_1()
+            .h_full()
+            .overflow_y_scroll()
+            .bg(rgb(pal.bg))
+            .p_5()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap_4()
             .child(
                 div()
-                    .p_3()
-                    .rounded(px(14.0))
-                    .bg(rgb(pal.key_bot))
-                    .border_1()
-                    .border_color(rgba(0xFFFFFF12))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap_2()
-                    .child(section_title("ПОДКЛЮЧЕНИЕ ПО WI-FI / LAN (QR)"))
-                    .when_some(qr, |el, matrix| el.child(render_qr_code(&matrix)))
-                    .child(
-                        div()
-                            .px_3()
-                            .py_1()
-                            .rounded(px(8.0))
-                            .bg(rgb(pal.bg))
-                            .border_1()
-                            .border_color(rgba(0xFFFFFF12))
-                            .text_xs()
-                            .text_color(rgb(0x93C5FD))
-                            .child(conn.wifi_url.clone()),
-                    )
-                    .when(!conn.lan_candidates.is_empty(), |el| {
-                        el.child(
-                            div()
-                                .w_full()
-                                .pt_1()
-                                .flex()
-                                .flex_col()
-                                .gap_1()
-                                .child(section_title("СЕТЕВОЙ АДАПТЕР ПК"))
-                                .children(conn.lan_candidates.iter().take(4).map(|cand| {
-                                    let active = conn.wifi_ip.as_deref() == Some(cand.ip.as_str());
-                                    let ip_click = cand.ip.clone();
-                                    let tag = if cand.is_vpn_or_virtual {
-                                        format!("{} · {} (VPN)", cand.iface, cand.ip)
-                                    } else {
-                                        format!("{} · {}", cand.iface, cand.ip)
-                                    };
-                                    div()
-                                        .id(SharedString::from(format!("lan-{}", cand.ip)))
-                                        .px_2()
-                                        .py(px(4.0))
-                                        .rounded(px(7.0))
-                                        .cursor_pointer()
-                                        .bg(if active {
-                                            rgb(pal.key_sel_top)
-                                        } else {
-                                            rgb(pal.bg)
-                                        })
-                                        .border_1()
-                                        .border_color(if active {
-                                            rgb(0x10B981)
-                                        } else {
-                                            rgba(0xFFFFFF10)
-                                        })
-                                        .text_xs()
-                                        .text_color(if active {
-                                            rgb(0xA7F3D0)
-                                        } else if cand.is_vpn_or_virtual {
-                                            rgb(0x64748B)
-                                        } else {
-                                            rgb(0xCBD5E1)
-                                        })
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.set_preferred_ip(ip_click.clone(), cx);
-                                        }))
-                                        .child(tag)
-                                })),
-                        )
-                    }),
+                    .text_lg()
+                    .font_semibold()
+                    .text_color(rgb(pal.text))
+                    .child("Настройки и подключение"),
             )
+            .when_some(self.status_banner.clone(), |el, (ok, text)| {
+                el.child(status_banner_el(ok, text, pal))
+            })
             .child(
+                // Two-column clean Settings Grid
                 div()
-                    .p_3()
-                    .rounded(px(14.0))
-                    .bg(rgb(pal.key_bot))
-                    .border_1()
-                    .border_color(if conn.usb_bridge_active {
-                        rgba(0x10B98166)
-                    } else {
-                        rgba(0xFFFFFF12)
-                    })
                     .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(section_title("ПОДКЛЮЧЕНИЕ ПО USB (<1 MS)"))
+                    .flex_row()
+                    .gap_4()
                     .child(
+                        // Left Column: Android Connection (QR + LAN Adapter + USB)
                         div()
-                            .text_xs()
-                            .text_color(if conn.usb_bridge_active {
-                                rgb(0x6EE7B7)
-                            } else {
-                                rgb(0x94A3B8)
-                            })
-                            .child(conn.usb_status_note.clone()),
-                    )
-                    .child(
-                        div()
+                            .flex_1()
+                            .p_4()
+                            .rounded(px(14.0))
+                            .bg(rgb(pal.surface))
+                            .border_1()
+                            .border_color(rgba(pal.border_subtle))
                             .flex()
-                            .gap_2()
+                            .flex_col()
+                            .gap_3()
+                            .child(section_label("ПОДКЛЮЧЕНИЕ ANDROID (WI-FI / USB)", pal))
                             .child(
-                                div().flex_1().child(
-                                    smoked_button("btn-usb-bridge", "Пробросить USB", px(32.0))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.trigger_usb_bridge(false, cx);
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_4()
+                                    .when_some(qr, |el, m| el.child(render_qr_code(&m)))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .flex()
+                                            .flex_col()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .font_medium()
+                                                    .text_color(rgb(pal.text))
+                                                    .child("Wi-Fi / LAN адрес"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded(px(7.0))
+                                                    .bg(rgb(pal.bg))
+                                                    .text_xs()
+                                                    .text_color(rgb(pal.accent))
+                                                    .child(conn.wifi_url.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(rgb(pal.text_muted))
+                                                    .child(conn.usb_status_note.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .gap_2()
+                                                    .child(
+                                                        calm_btn("st-usb-bridge", "USB-мост", pal)
+                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                this.trigger_usb_bridge(false, cx);
+                                                            })),
+                                                    )
+                                                    .child(
+                                                        primary_btn("st-usb-open", "Открыть по USB", pal)
+                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                this.trigger_usb_bridge(true, cx);
+                                                            })),
+                                                    ),
+                                            ),
+                                    ),
+                            )
+                            .when(!conn.lan_candidates.is_empty(), |el| {
+                                el.child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_1()
+                                        .child(section_label("СЕТЕВОЙ АДАПТЕР ПК", pal))
+                                        .children(conn.lan_candidates.iter().take(4).map(|c| {
+                                            let active = conn.wifi_ip.as_deref() == Some(c.ip.as_str());
+                                            let ip_click = c.ip.clone();
+                                            let label = if c.is_vpn_or_virtual {
+                                                format!("{} · {} (VPN)", c.iface, c.ip)
+                                            } else {
+                                                format!("{} · {}", c.iface, c.ip)
+                                            };
+                                            div()
+                                                .id(SharedString::from(format!("st-lan-{}", c.ip)))
+                                                .px_3()
+                                                .py(px(6.0))
+                                                .rounded(px(8.0))
+                                                .cursor_pointer()
+                                                .bg(if active { rgb(pal.card_selected) } else { rgb(pal.bg) })
+                                                .border_1()
+                                                .border_color(if active { rgb(pal.accent) } else { rgba(pal.border_subtle) })
+                                                .text_xs()
+                                                .text_color(if active { rgb(pal.text) } else { rgb(pal.text_muted) })
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.set_preferred_ip(ip_click.clone(), cx);
+                                                }))
+                                                .child(label)
                                         })),
-                                ),
+                                )
+                            })
+                            .child(div().h(px(1.0)).bg(rgba(pal.border_subtle)))
+                            .child(section_label("СИСТЕМА WINDOWS И ANDROID", pal))
+                            .child(
+                                Switch::new("st-autostart")
+                                    .label("Автозапуск VeltDeck вместе с Windows")
+                                    .checked(self.autostart_enabled)
+                                    .on_change(cx.listener(|this, checked, _, cx| {
+                                        match audio::set_autostart(*checked) {
+                                            Ok(_) => {
+                                                this.autostart_enabled = *checked;
+                                                this.status_banner = Some((
+                                                    true,
+                                                    if *checked {
+                                                        "Автозапуск с Windows включён".into()
+                                                    } else {
+                                                        "Автозапуск с Windows выключен".into()
+                                                    },
+                                                ));
+                                            }
+                                            Err(e) => this.status_banner = Some((false, e.to_string())),
+                                        }
+                                        cx.notify();
+                                    })),
                             )
                             .child(
-                                div().flex_1().child(
-                                    gradient_button(
-                                        "btn-usb-launch",
-                                        "Открыть на Android",
-                                        0x059669,
-                                        0x10B981,
-                                        px(32.0),
-                                    )
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.trigger_usb_bridge(true, cx);
+                                Switch::new("st-keep-screen")
+                                    .label("Android: «Всегда экран» по умолчанию")
+                                    .checked(cfg.default_keep_screen_on)
+                                    .on_change(cx.listener(|this, checked, _, cx| {
+                                        let mut c = this.hub.snapshot_config();
+                                        c.default_keep_screen_on = *checked;
+                                        this.hub.update_config(c);
+                                        cx.notify();
                                     })),
-                                ),
+                            )
+                            .child(
+                                Switch::new("st-haptics")
+                                    .label("Android: тактильная вибрация")
+                                    .checked(cfg.haptics_enabled)
+                                    .on_change(cx.listener(|this, checked, _, cx| {
+                                        let mut c = this.hub.snapshot_config();
+                                        c.haptics_enabled = *checked;
+                                        this.hub.update_config(c);
+                                        cx.notify();
+                                    })),
+                            ),
+                    )
+                    .child(
+                        // Right Column: Built-in Desktop Screen Recorder + OBS
+                        div()
+                            .flex_1()
+                            .p_4()
+                            .rounded(px(14.0))
+                            .bg(rgb(pal.surface))
+                            .border_1()
+                            .border_color(rgba(pal.border_subtle))
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .child(section_label("ВСТРОЕННАЯ ЗАПИСЬ РАБОЧЕГО СТОЛА (MP4)", pal))
+                            .child(
+                                div()
+                                    .p_3()
+                                    .rounded(px(10.0))
+                                    .bg(rgb(pal.bg))
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .font_medium()
+                                                    .text_color(rgb(pal.text))
+                                                    .child(if caps.ffmpeg_available {
+                                                        format!("Движок готов · кодек {}", caps.encoder_name)
+                                                    } else {
+                                                        "ffmpeg не найден (winget install Gyan.FFmpeg)".into()
+                                                    }),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(rgb(pal.text_muted))
+                                                    .child(format!("Папка: {}", rec_dir_resolved.display())),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .gap_2()
+                                            .child(
+                                                primary_btn(
+                                                    "st-rec-now",
+                                                    if rec_active { "Остановить" } else { "Начать запись" },
+                                                    pal,
+                                                )
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    match this.hub.toggle_screen_recording_now("SETTINGS") {
+                                                        Ok(m) => this.status_banner = Some((true, m)),
+                                                        Err(e) => this.status_banner = Some((false, e)),
+                                                    }
+                                                    cx.notify();
+                                                })),
+                                            ),
+                                    ),
+                            )
+                            .when(rec_active, |el| {
+                                el.child(
+                                    div()
+                                        .text_xs()
+                                        .font_medium()
+                                        .text_color(rgb(pal.danger))
+                                        .child(format!("● Идёт запись экрана: {}", format_duration(rec_secs))),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_3()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .flex()
+                                            .flex_col()
+                                            .gap_1()
+                                            .child(section_label("КАДРЫ (FPS)", pal))
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .gap_1()
+                                                    .children([30u32, 60u32].into_iter().map(|fps| {
+                                                        let active = cfg.recorder.fps == fps;
+                                                        div()
+                                                            .id(SharedString::from(format!("fps-{fps}")))
+                                                            .flex_1()
+                                                            .py(px(6.0))
+                                                            .rounded(px(8.0))
+                                                            .cursor_pointer()
+                                                            .bg(if active { rgb(pal.card_selected) } else { rgb(pal.bg) })
+                                                            .border_1()
+                                                            .border_color(if active { rgb(pal.accent) } else { rgba(pal.border_subtle) })
+                                                            .flex()
+                                                            .justify_center()
+                                                            .text_xs()
+                                                            .text_color(if active { rgb(pal.text) } else { rgb(pal.text_muted) })
+                                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                                let mut c = this.hub.snapshot_config();
+                                                                c.recorder.fps = fps;
+                                                                this.hub.update_config(c);
+                                                                cx.notify();
+                                                            }))
+                                                            .child(format!("{fps} FPS"))
+                                                    })),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .flex()
+                                            .flex_col()
+                                            .gap_1()
+                                            .child(section_label("КАЧЕСТВО", pal))
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .gap_1()
+                                                    .children([
+                                                        RecorderQuality::High,
+                                                        RecorderQuality::Medium,
+                                                        RecorderQuality::Compact,
+                                                    ].into_iter().map(|q| {
+                                                        let active = cfg.recorder.quality == q;
+                                                        div()
+                                                            .id(SharedString::from(format!("qual-{}", q.label())))
+                                                            .flex_1()
+                                                            .py(px(6.0))
+                                                            .rounded(px(8.0))
+                                                            .cursor_pointer()
+                                                            .bg(if active { rgb(pal.card_selected) } else { rgb(pal.bg) })
+                                                            .border_1()
+                                                            .border_color(if active { rgb(pal.accent) } else { rgba(pal.border_subtle) })
+                                                            .flex()
+                                                            .justify_center()
+                                                            .text_xs()
+                                                            .text_color(if active { rgb(pal.text) } else { rgb(pal.text_muted) })
+                                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                                let mut c = this.hub.snapshot_config();
+                                                                c.recorder.quality = q;
+                                                                this.hub.update_config(c);
+                                                                cx.notify();
+                                                            }))
+                                                            .child(q.label())
+                                                    })),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                Switch::new("st-rec-mic")
+                                    .label("Записывать звук с микрофона")
+                                    .checked(cfg.recorder.record_mic)
+                                    .on_change(cx.listener(|this, checked, _, cx| {
+                                        let mut c = this.hub.snapshot_config();
+                                        c.recorder.record_mic = *checked;
+                                        this.hub.update_config(c);
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(field_block("Папка сохранения видео", Input::new(&self.rec_dir_input), pal))
+                            .child(div().h(px(1.0)).bg(rgba(pal.border_subtle)))
+                            .child(section_label("OBS WEBSOCKET V5 (ОПЦИОНАЛЬНО)", pal))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(div().flex_1().child(field_block("Host", Input::new(&self.obs_host_input), pal)))
+                                    .child(div().w(px(90.0)).child(field_block("Port", Input::new(&self.obs_port_input), pal))),
+                            )
+                            .child(field_block("Пароль OBS", Input::new(&self.obs_pass_input), pal))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(
+                                        primary_btn("st-save-all", "Сохранить настройки", pal)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.save_app_settings(cx);
+                                            })),
+                                    )
+                                    .child(
+                                        calm_btn("st-open-rec-dir", "Открыть папку записей", pal)
+                                            .on_click(move |_, _, _| {
+                                                let _ = std::fs::create_dir_all(&rec_dir_resolved);
+                                                let _ = open::that_detached(&rec_dir_resolved);
+                                            }),
+                                    ),
                             ),
                     ),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(0x64748B))
-                    .child(format!(
-                        "Порт: {} · OBS: {}:{}",
-                        cfg.port, cfg.obs.host, cfg.obs.port
-                    )),
             )
     }
 }
@@ -1741,10 +2291,11 @@ impl Render for VeltDeckStudio {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let cfg = self.hub.snapshot_config();
         let pal = palette_for(cfg.theme);
+
         div()
             .size_full()
             .bg(rgb(pal.bg))
-            .text_color(rgb(0xF4F5F8))
+            .text_color(rgb(pal.text))
             .flex()
             .flex_col()
             .child(self.render_titlebar(&cfg, pal, cx))
@@ -1755,149 +2306,184 @@ impl Render for VeltDeckStudio {
                     .flex()
                     .flex_row()
                     .child(self.render_sidebar(&cfg, pal, cx))
-                    .child(self.render_center_stage(&cfg, pal, cx))
-                    .child(self.render_right_panel(&cfg, pal, cx)),
+                    .child(match self.view {
+                        MainView::Deck => self.render_deck_view(&cfg, pal, cx).into_any_element(),
+                        MainView::Presets => self.render_presets_view(pal, cx).into_any_element(),
+                        MainView::Settings => self.render_settings_view(&cfg, pal, cx).into_any_element(),
+                    }),
             )
     }
 }
 
-fn render_icon_element(icon_key: &str, size_px: f32) -> impl IntoElement {
-    if let Some(image) = icons::gpui_image(icon_key) {
-        img(image)
-            .size(px(size_px))
-            .rounded(px((size_px * 0.22).max(4.0)))
-            .object_fit(ObjectFit::Cover)
-            .into_any_element()
-    } else {
-        div()
-            .size(px(size_px))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_lg()
-            .child(icon_key.to_string())
-            .into_any_element()
+fn resolve_button_live_view(
+    btn: &DeckButton,
+    tel: &crate::telemetry::SystemTelemetry,
+    toggles: &std::collections::HashMap<String, bool>,
+) -> (String, String, String, String, bool) {
+    match &btn.action {
+        ButtonAction::ScreenRecord => {
+            if tel.recording_active {
+                (
+                    btn.label.clone(),
+                    "circle-dot".into(),
+                    "#EF4444".into(),
+                    format!("● {}", format_duration(tel.recording_seconds)),
+                    true,
+                )
+            } else {
+                (btn.label.clone(), btn.icon.clone(), btn.accent.clone(), btn.badge.clone(), false)
+            }
+        }
+        ButtonAction::SystemMicMute => {
+            if tel.mic_muted {
+                ("Мик выкл".into(), "mic-off".into(), "#EF4444".into(), "MUTED".into(), true)
+            } else {
+                ("Мик вкл".into(), "mic".into(), "#10B981".into(), "LIVE".into(), false)
+            }
+        }
+        ButtonAction::SystemSpeakerMute => {
+            if tel.speaker_muted {
+                ("Звук выкл".into(), "volume-x".into(), "#EF4444".into(), "MUTED".into(), true)
+            } else {
+                (
+                    format!("Звук {}%", tel.speaker_volume),
+                    "volume-2".into(),
+                    btn.accent.clone(),
+                    "ON".into(),
+                    false,
+                )
+            }
+        }
+        ButtonAction::Obs { action: ObsAction::ToggleRecord } if tel.obs_recording => {
+            (btn.label.clone(), "video".into(), "#EF4444".into(), "● OBS REC".into(), true)
+        }
+        ButtonAction::Toggle {
+            on_label,
+            on_icon,
+            on_accent,
+            off_label,
+            off_icon,
+            off_accent,
+            ..
+        } => {
+            let is_on = toggles.get(&btn.id).copied().unwrap_or(false);
+            if is_on {
+                (on_label.clone(), on_icon.clone(), on_accent.clone(), "ВКЛ".into(), false)
+            } else {
+                (off_label.clone(), off_icon.clone(), off_accent.clone(), "ВЫКЛ".into(), false)
+            }
+        }
+        _ => (btn.label.clone(), btn.icon.clone(), btn.accent.clone(), btn.badge.clone(), false),
     }
 }
 
-fn smoked_button(id: &'static str, label: &'static str, height: gpui_kit::Pixels) -> gpui_kit::Stateful<gpui_kit::Div> {
+fn format_duration(secs: u64) -> String {
+    format!("{:02}:{:02}", secs / 60, secs % 60)
+}
+
+fn lucide_svg(icon_key: &str, size_px: f32, color_rgb: u32) -> impl IntoElement {
+    svg()
+        .path(icons::svg_asset_path(icon_key))
+        .size(px(size_px))
+        .text_color(rgb(color_rgb))
+        .flex_shrink_0()
+}
+
+fn tint_rgba(color_rgb: u32, alpha: u8) -> gpui_kit::Rgba {
+    rgba((color_rgb << 8) | (alpha as u32))
+}
+
+fn calm_btn(id: &'static str, label: &'static str, pal: CalmPalette) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
-        .h(height)
+        .h(px(30.0))
         .px_3()
-        .rounded(px(9.0))
+        .rounded(px(8.0))
         .cursor_pointer()
-        .bg(linear_gradient(
-            180.,
-            linear_color_stop(rgb(0x1C2030), 0.),
-            linear_color_stop(rgb(0x131622), 1.),
-        ))
+        .bg(rgb(pal.card))
         .border_1()
-        .border_color(rgba(0xFFFFFF1A))
-        .hover(|s| s.border_color(rgba(0xFFFFFF35)))
+        .border_color(rgba(pal.border))
+        .hover(|s| s.bg(rgb(pal.card_hover)))
         .flex()
         .items_center()
         .justify_center()
         .text_xs()
-        .font_semibold()
-        .text_color(rgb(0xE2E8F0))
+        .font_medium()
+        .text_color(rgb(pal.text))
         .child(label)
 }
 
-fn gradient_button(
-    id: &'static str,
-    label: &'static str,
-    c1: u32,
-    c2: u32,
-    height: gpui_kit::Pixels,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+fn primary_btn(id: &'static str, label: &'static str, pal: CalmPalette) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
-        .h(height)
+        .h(px(30.0))
         .px_3()
-        .rounded(px(10.0))
+        .rounded(px(8.0))
         .cursor_pointer()
-        .bg(linear_gradient(
-            135.,
-            linear_color_stop(rgb(c1), 0.),
-            linear_color_stop(rgb(c2), 1.),
-        ))
-        .border_1()
-        .border_color(rgba(0xFFFFFF30))
+        .bg(rgb(pal.accent))
         .hover(|s| s.opacity(0.92))
         .flex()
         .items_center()
         .justify_center()
         .text_xs()
-        .font_semibold()
-        .text_color(rgb(0xFFFFFF))
+        .font_medium()
+        .text_color(rgb(pal.accent_text))
         .child(label)
 }
 
-fn danger_button(id: &'static str, label: &'static str, height: gpui_kit::Pixels) -> gpui_kit::Stateful<gpui_kit::Div> {
-    div()
-        .id(id)
-        .h(height)
-        .px_3()
-        .rounded(px(10.0))
-        .cursor_pointer()
-        .bg(rgba(0xEF444422))
-        .border_1()
-        .border_color(rgba(0xEF444466))
-        .hover(|s| s.bg(rgba(0xEF444438)))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_xs()
-        .font_semibold()
-        .text_color(rgb(0xFCA5A5))
-        .child(label)
-}
-
-fn section_title(text: &'static str) -> impl IntoElement {
+fn section_label(text: &'static str, pal: CalmPalette) -> impl IntoElement {
     div()
         .text_xs()
         .font_semibold()
-        .text_color(rgb(0x64748B))
+        .text_color(rgb(pal.text_muted))
         .child(text)
 }
 
-fn field_block(label: &'static str, input: impl IntoElement) -> impl IntoElement {
+fn field_block(label: &'static str, input: impl IntoElement, pal: CalmPalette) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap_1()
-        .child(
-            div()
-                .text_xs()
-                .font_medium()
-                .text_color(rgb(0x94A3B8))
-                .child(label),
-        )
+        .child(div().text_xs().font_medium().text_color(rgb(pal.text_muted)).child(label))
         .child(input)
 }
 
-fn status_pill(dot_rgb: u32, text: String) -> impl IntoElement {
+fn status_dot_pill(pal: CalmPalette, dot_rgb: u32, text: String) -> impl IntoElement {
     div()
         .px_2()
         .py(px(3.0))
         .rounded_full()
-        .bg(rgba(0xFFFFFF08))
+        .bg(rgb(pal.card))
         .border_1()
-        .border_color(rgba(0xFFFFFF14))
+        .border_color(rgba(pal.border_subtle))
         .flex()
         .items_center()
         .gap_2()
         .child(div().size(px(7.0)).rounded_full().bg(rgb(dot_rgb)))
-        .child(div().text_xs().text_color(rgb(0xCBD5E1)).child(text))
+        .child(div().text_xs().text_color(rgb(pal.text)).child(text))
+}
+
+fn status_banner_el(ok: bool, text: String, pal: CalmPalette) -> impl IntoElement {
+    div()
+        .px_3()
+        .py_2()
+        .rounded(px(10.0))
+        .bg(if ok { rgba(0x10B9811A) } else { rgba(0xEF44441A) })
+        .border_1()
+        .border_color(if ok { rgba(0x10B98144) } else { rgba(0xEF444455) })
+        .text_xs()
+        .text_color(if ok { rgb(pal.success) } else { rgb(pal.danger) })
+        .child(text)
 }
 
 fn render_qr_code(matrix: &QrMatrix) -> impl IntoElement {
-    let cell_px = (164.0 / matrix.size as f32).floor().max(4.0);
+    let cell_px = (144.0 / matrix.size as f32).floor().max(3.5);
     div()
-        .p(px(9.0))
-        .rounded(px(14.0))
+        .p(px(8.0))
+        .rounded(px(12.0))
         .bg(rgb(0xFFFFFF))
+        .border_1()
+        .border_color(rgba(0x0F172A18))
         .flex()
         .flex_col()
         .children((0..matrix.size).map(|y| {
@@ -1906,7 +2492,7 @@ fn render_qr_code(matrix: &QrMatrix) -> impl IntoElement {
                 div()
                     .w(px(cell_px))
                     .h(px(cell_px))
-                    .bg(if dark { rgb(0x090A0E) } else { rgb(0xFFFFFF) })
+                    .bg(if dark { rgb(0x111215) } else { rgb(0xFFFFFF) })
             }))
         }))
 }
@@ -1920,14 +2506,37 @@ fn parse_hex_color(hex: &str) -> Option<u32> {
     }
 }
 
+fn simple_action_to_str(action: &SimpleAction) -> String {
+    match action {
+        SimpleAction::Hotkey { keys } => keys.clone(),
+        SimpleAction::OpenUrl { url } => url.clone(),
+        SimpleAction::LaunchApp { path, .. } => path.clone(),
+        SimpleAction::Command { command } => command.clone(),
+        SimpleAction::PlaySound { path } => path.clone(),
+        SimpleAction::Media { command } => format!("{command:?}"),
+        SimpleAction::None => String::new(),
+    }
+}
+
+fn parse_simple_action(raw: &str) -> SimpleAction {
+    let t = raw.trim();
+    if t.is_empty() {
+        SimpleAction::None
+    } else if t.starts_with("http://") || t.starts_with("https://") {
+        SimpleAction::OpenUrl { url: t.into() }
+    } else if t.ends_with(".wav") || t.ends_with(".mp3") || t.ends_with(".ogg") {
+        SimpleAction::PlaySound { path: t.into() }
+    } else if t.contains(' ') && !t.contains('+') {
+        SimpleAction::Command { command: t.into() }
+    } else {
+        SimpleAction::Hotkey { keys: t.into() }
+    }
+}
+
 fn action_to_target_string(action: &ButtonAction) -> String {
     match action {
         ButtonAction::LaunchApp { path, args } => {
-            if args.is_empty() {
-                path.clone()
-            } else {
-                format!("{path} {}", args.join(" "))
-            }
+            if args.is_empty() { path.clone() } else { format!("{path} {}", args.join(" ")) }
         }
         ButtonAction::OpenUrl { url } => url.clone(),
         ButtonAction::Hotkey { keys } => keys.clone(),
@@ -1947,22 +2556,19 @@ fn action_to_target_string(action: &ButtonAction) -> String {
             ObsAction::SwitchScene { scene } => format!("scene:{scene}"),
         },
         ButtonAction::PlaySound { path } => path.clone(),
+        ButtonAction::ScreenRecord
+        | ButtonAction::SystemMicMute
+        | ButtonAction::SystemSpeakerMute
+        | ButtonAction::Toggle { .. } => String::new(),
     }
 }
 
 fn target_string_to_action(kind: DraftActionKind, raw: &str) -> ButtonAction {
     let target = raw.trim();
     match kind {
-        DraftActionKind::App => ButtonAction::LaunchApp {
-            path: target.to_string(),
-            args: vec![],
-        },
-        DraftActionKind::Url => ButtonAction::OpenUrl {
-            url: target.to_string(),
-        },
-        DraftActionKind::Hotkey => ButtonAction::Hotkey {
-            keys: target.to_string(),
-        },
+        DraftActionKind::App => ButtonAction::LaunchApp { path: target.to_string(), args: vec![] },
+        DraftActionKind::Url => ButtonAction::OpenUrl { url: target.to_string() },
+        DraftActionKind::Hotkey => ButtonAction::Hotkey { keys: target.to_string() },
         DraftActionKind::Media => {
             let cmd = match target.to_ascii_lowercase().as_str() {
                 "next" | "next_track" => MediaCommand::NextTrack,
@@ -1974,15 +2580,11 @@ fn target_string_to_action(kind: DraftActionKind, raw: &str) -> ButtonAction {
             };
             ButtonAction::Media { command: cmd }
         }
-        DraftActionKind::Command => ButtonAction::Command {
-            command: target.to_string(),
-        },
+        DraftActionKind::Command => ButtonAction::Command { command: target.to_string() },
         DraftActionKind::Obs => {
             let lower = target.to_ascii_lowercase();
             let action = if let Some(scene) = target.strip_prefix("scene:") {
-                ObsAction::SwitchScene {
-                    scene: scene.trim().to_string(),
-                }
+                ObsAction::SwitchScene { scene: scene.trim().to_string() }
             } else if lower.contains("replay") || lower.contains("clip") {
                 ObsAction::SaveReplay
             } else if lower.contains("stream") || lower.contains("live") {
@@ -1992,8 +2594,10 @@ fn target_string_to_action(kind: DraftActionKind, raw: &str) -> ButtonAction {
             };
             ButtonAction::Obs { action }
         }
-        DraftActionKind::Sound => ButtonAction::PlaySound {
-            path: target.to_string(),
-        },
+        DraftActionKind::Sound => ButtonAction::PlaySound { path: target.to_string() },
+        DraftActionKind::ScreenRecord => ButtonAction::ScreenRecord,
+        DraftActionKind::SystemMicMute => ButtonAction::SystemMicMute,
+        DraftActionKind::SystemSpeakerMute => ButtonAction::SystemSpeakerMute,
+        DraftActionKind::Toggle => ButtonAction::SystemMicMute,
     }
 }

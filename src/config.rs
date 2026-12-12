@@ -1,3 +1,4 @@
+use crate::icons;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -6,27 +7,114 @@ use std::path::{Path, PathBuf};
 #[serde(rename_all = "snake_case")]
 pub enum DeckTheme {
     #[default]
-    Obsidian,
-    CyberAmber,
-    ArcticGlass,
+    #[serde(alias = "obsidian", alias = "cyber_amber", alias = "arctic_glass")]
+    Dark,
+    Light,
 }
 
 impl DeckTheme {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Obsidian => "Obsidian",
-            Self::CyberAmber => "Cyber Amber",
-            Self::ArcticGlass => "Arctic Glass",
+            Self::Dark => "Тёмная",
+            Self::Light => "Светлая",
         }
     }
+}
 
-    pub fn id(self) -> &'static str {
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RecorderQuality {
+    High,
+    #[default]
+    Medium,
+    Compact,
+}
+
+impl RecorderQuality {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Obsidian => "obsidian",
-            Self::CyberAmber => "cyber_amber",
-            Self::ArcticGlass => "arctic_glass",
+            Self::High => "Высокое",
+            Self::Medium => "Среднее",
+            Self::Compact => "Компактное",
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RecorderSettings {
+    #[serde(default)]
+    pub output_dir: String,
+    #[serde(default = "default_fps")]
+    pub fps: u32,
+    #[serde(default)]
+    pub quality: RecorderQuality,
+    #[serde(default)]
+    pub record_mic: bool,
+    #[serde(default)]
+    pub mic_device: String,
+}
+
+fn default_fps() -> u32 {
+    60
+}
+
+impl Default for RecorderSettings {
+    fn default() -> Self {
+        Self {
+            output_dir: String::new(),
+            fps: 60,
+            quality: RecorderQuality::Medium,
+            record_mic: false,
+            mic_device: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaCommand {
+    PlayPause,
+    NextTrack,
+    PrevTrack,
+    VolumeUp,
+    VolumeDown,
+    VolumeMute,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ObsAction {
+    ToggleRecord,
+    SaveReplay,
+    ToggleStream,
+    SwitchScene { scene: String },
+}
+
+/// Non-recursive action executed on ON or OFF transition of a custom Toggle button.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SimpleAction {
+    LaunchApp {
+        path: String,
+        #[serde(default)]
+        args: Vec<String>,
+    },
+    OpenUrl {
+        url: String,
+    },
+    Hotkey {
+        keys: String,
+    },
+    Media {
+        command: MediaCommand,
+    },
+    Command {
+        command: String,
+    },
+    PlaySound {
+        path: String,
+    },
+    None,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -55,26 +143,23 @@ pub enum ButtonAction {
     PlaySound {
         path: String,
     },
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum MediaCommand {
-    PlayPause,
-    NextTrack,
-    PrevTrack,
-    VolumeUp,
-    VolumeDown,
-    VolumeMute,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ObsAction {
-    ToggleRecord,
-    SaveReplay,
-    ToggleStream,
-    SwitchScene { scene: String },
+    /// Built-in Windows desktop MP4 recorder (ffmpeg GPU accelerated)
+    ScreenRecord,
+    /// Real Windows Core Audio microphone mute toggle (synced live with OS)
+    SystemMicMute,
+    /// Real Windows Core Audio speaker mute toggle (synced live with OS)
+    SystemSpeakerMute,
+    /// Custom 2-state ON/OFF switch (e.g. Discord Ctrl+Shift+M, modes, scripts)
+    Toggle {
+        on_label: String,
+        on_icon: String,
+        on_accent: String,
+        on_action: SimpleAction,
+        off_label: String,
+        off_icon: String,
+        off_accent: String,
+        off_action: SimpleAction,
+    },
 }
 
 impl ButtonAction {
@@ -87,6 +172,10 @@ impl ButtonAction {
             ButtonAction::Command { .. } => "CMD",
             ButtonAction::Obs { .. } => "OBS",
             ButtonAction::PlaySound { .. } => "SFX",
+            ButtonAction::ScreenRecord => "REC",
+            ButtonAction::SystemMicMute => "MIC",
+            ButtonAction::SystemSpeakerMute => "VOL",
+            ButtonAction::Toggle { .. } => "TOGGLE",
         }
     }
 }
@@ -136,20 +225,18 @@ pub struct DeckConfig {
     pub theme: DeckTheme,
     #[serde(default)]
     pub preferred_ip: Option<String>,
-    #[serde(default = "default_keep_screen_on")]
+    #[serde(default = "default_true")]
     pub default_keep_screen_on: bool,
-    #[serde(default = "default_haptics")]
+    #[serde(default = "default_true")]
     pub haptics_enabled: bool,
+    #[serde(default)]
+    pub recorder: RecorderSettings,
     #[serde(default)]
     pub obs: ObsSettings,
     pub pages: Vec<DeckPage>,
 }
 
-fn default_keep_screen_on() -> bool {
-    true
-}
-
-fn default_haptics() -> bool {
+fn default_true() -> bool {
     true
 }
 
@@ -158,22 +245,60 @@ impl Default for DeckConfig {
         Self {
             app_name: "VeltDeck".into(),
             port: 8787,
-            theme: DeckTheme::Obsidian,
+            theme: DeckTheme::Dark,
             preferred_ip: None,
             default_keep_screen_on: true,
             haptics_enabled: true,
+            recorder: RecorderSettings::default(),
             obs: ObsSettings::default(),
             pages: vec![
                 DeckPage {
                     id: "main".into(),
                     name: "Главное".into(),
-                    icon: "system".into(),
+                    icon: "layout-grid".into(),
                     columns: 3,
                     buttons: vec![
                         DeckButton {
-                            id: "discord".into(),
+                            id: "sys_mic".into(),
+                            label: "Микрофон".into(),
+                            icon: "mic".into(),
+                            badge: "OS MIC".into(),
+                            accent: "#10B981".into(),
+                            action: ButtonAction::SystemMicMute,
+                        },
+                        DeckButton {
+                            id: "discord_mic_toggle".into(),
+                            label: "Discord Мик".into(),
+                            icon: "mic".into(),
+                            badge: "TOGGLE".into(),
+                            accent: "#6366F1".into(),
+                            action: ButtonAction::Toggle {
+                                on_label: "Discord: Выкл".into(),
+                                on_icon: "mic-off".into(),
+                                on_accent: "#EF4444".into(),
+                                on_action: SimpleAction::Hotkey {
+                                    keys: "Ctrl+Shift+M".into(),
+                                },
+                                off_label: "Discord: Вкл".into(),
+                                off_icon: "mic".into(),
+                                off_accent: "#6366F1".into(),
+                                off_action: SimpleAction::Hotkey {
+                                    keys: "Ctrl+Shift+M".into(),
+                                },
+                            },
+                        },
+                        DeckButton {
+                            id: "screen_rec".into(),
+                            label: "Запись экрана".into(),
+                            icon: "circle-dot".into(),
+                            badge: "MP4".into(),
+                            accent: "#EF4444".into(),
+                            action: ButtonAction::ScreenRecord,
+                        },
+                        DeckButton {
+                            id: "discord_app".into(),
                             label: "Discord".into(),
-                            icon: "discord".into(),
+                            icon: "message-circle".into(),
                             badge: "APP".into(),
                             accent: "#6366F1".into(),
                             action: ButtonAction::LaunchApp {
@@ -184,9 +309,9 @@ impl Default for DeckConfig {
                         DeckButton {
                             id: "youtube".into(),
                             label: "YouTube".into(),
-                            icon: "youtube".into(),
+                            icon: "play".into(),
                             badge: "WEB".into(),
-                            accent: "#FF2E4C".into(),
+                            accent: "#EF4444".into(),
                             action: ButtonAction::OpenUrl {
                                 url: "https://www.youtube.com".into(),
                             },
@@ -194,7 +319,7 @@ impl Default for DeckConfig {
                         DeckButton {
                             id: "clip_instant".into(),
                             label: "Сделать клип".into(),
-                            icon: "clip".into(),
+                            icon: "clapperboard".into(),
                             badge: "ALT+F10".into(),
                             accent: "#10B981".into(),
                             action: ButtonAction::Hotkey {
@@ -202,147 +327,47 @@ impl Default for DeckConfig {
                             },
                         },
                         DeckButton {
-                            id: "record_screen".into(),
-                            label: "Запись экрана".into(),
-                            icon: "record".into(),
-                            badge: "ALT+F9".into(),
-                            accent: "#EF4444".into(),
-                            action: ButtonAction::Hotkey {
-                                keys: "Alt+F9".into(),
-                            },
-                        },
-                        DeckButton {
-                            id: "discord_mute".into(),
-                            label: "Микрофон".into(),
-                            icon: "mic".into(),
-                            badge: "MUTE".into(),
-                            accent: "#A855F7".into(),
-                            action: ButtonAction::Hotkey {
-                                keys: "Ctrl+Shift+M".into(),
-                            },
-                        },
-                        DeckButton {
                             id: "screenshot".into(),
                             label: "Скриншот".into(),
-                            icon: "screenshot".into(),
+                            icon: "camera".into(),
                             badge: "WIN+SH+S".into(),
-                            accent: "#38BDF8".into(),
+                            accent: "#3B82F6".into(),
                             action: ButtonAction::Hotkey {
                                 keys: "Win+Shift+S".into(),
                             },
                         },
                         DeckButton {
-                            id: "twitch".into(),
-                            label: "Twitch".into(),
-                            icon: "twitch".into(),
-                            badge: "WEB".into(),
-                            accent: "#9146FF".into(),
-                            action: ButtonAction::OpenUrl {
-                                url: "https://www.twitch.tv".into(),
-                            },
-                        },
-                        DeckButton {
                             id: "telegram".into(),
                             label: "Telegram".into(),
-                            icon: "telegram".into(),
+                            icon: "send".into(),
                             badge: "WEB".into(),
-                            accent: "#229ED9".into(),
+                            accent: "#0EA5E9".into(),
                             action: ButtonAction::OpenUrl {
                                 url: "https://web.telegram.org".into(),
                             },
                         },
                         DeckButton {
-                            id: "taskmgr".into(),
-                            label: "Диспетчер".into(),
-                            icon: "system".into(),
-                            badge: "SYS".into(),
-                            accent: "#F59E0B".into(),
-                            action: ButtonAction::Hotkey {
-                                keys: "Ctrl+Shift+Esc".into(),
-                            },
-                        },
-                    ],
-                },
-                DeckPage {
-                    id: "capture".into(),
-                    name: "Запись & OBS".into(),
-                    icon: "record".into(),
-                    columns: 3,
-                    buttons: vec![
-                        DeckButton {
-                            id: "obs_rec".into(),
-                            label: "OBS Запись".into(),
-                            icon: "record".into(),
-                            badge: "OBS REC".into(),
-                            accent: "#EF4444".into(),
-                            action: ButtonAction::Obs {
-                                action: ObsAction::ToggleRecord,
-                            },
-                        },
-                        DeckButton {
-                            id: "obs_replay".into(),
-                            label: "OBS Клип".into(),
-                            icon: "clip".into(),
-                            badge: "REPLAY".into(),
-                            accent: "#10B981".into(),
-                            action: ButtonAction::Obs {
-                                action: ObsAction::SaveReplay,
-                            },
-                        },
-                        DeckButton {
-                            id: "obs_stream".into(),
-                            label: "OBS Стрим".into(),
-                            icon: "twitch".into(),
-                            badge: "LIVE".into(),
-                            accent: "#8B5CF6".into(),
-                            action: ButtonAction::Obs {
-                                action: ObsAction::ToggleStream,
-                            },
-                        },
-                        DeckButton {
-                            id: "nv_overlay".into(),
-                            label: "NVIDIA Overlay".into(),
-                            icon: "system".into(),
-                            badge: "ALT+Z".into(),
-                            accent: "#10B981".into(),
-                            action: ButtonAction::Hotkey {
-                                keys: "Alt+Z".into(),
-                            },
-                        },
-                        DeckButton {
-                            id: "xbox_clip".into(),
-                            label: "Game Bar Клип".into(),
-                            icon: "screenshot".into(),
-                            badge: "WIN+ALT+G".into(),
-                            accent: "#38BDF8".into(),
-                            action: ButtonAction::Hotkey {
-                                keys: "Win+Alt+G".into(),
-                            },
-                        },
-                        DeckButton {
-                            id: "open_videos".into(),
-                            label: "Папка видео".into(),
-                            icon: "folder".into(),
-                            badge: "CMD".into(),
-                            accent: "#F59E0B".into(),
-                            action: ButtonAction::Command {
-                                command: "explorer %USERPROFILE%\\Videos".into(),
-                            },
+                            id: "sys_speaker".into(),
+                            label: "Звук ПК".into(),
+                            icon: "volume-2".into(),
+                            badge: "OS VOL".into(),
+                            accent: "#64748B".into(),
+                            action: ButtonAction::SystemSpeakerMute,
                         },
                     ],
                 },
                 DeckPage {
                     id: "media".into(),
                     name: "Медиа".into(),
-                    icon: "media".into(),
+                    icon: "music".into(),
                     columns: 3,
                     buttons: vec![
                         DeckButton {
                             id: "media_prev".into(),
                             label: "Назад".into(),
-                            icon: "media".into(),
+                            icon: "skip-back".into(),
                             badge: "PREV".into(),
-                            accent: "#6366F1".into(),
+                            accent: "#64748B".into(),
                             action: ButtonAction::Media {
                                 command: MediaCommand::PrevTrack,
                             },
@@ -350,7 +375,7 @@ impl Default for DeckConfig {
                         DeckButton {
                             id: "media_play".into(),
                             label: "Пауза / Плей".into(),
-                            icon: "youtube".into(),
+                            icon: "play".into(),
                             badge: "PLAY".into(),
                             accent: "#10B981".into(),
                             action: ButtonAction::Media {
@@ -360,9 +385,9 @@ impl Default for DeckConfig {
                         DeckButton {
                             id: "media_next".into(),
                             label: "Вперёд".into(),
-                            icon: "media".into(),
+                            icon: "skip-forward".into(),
                             badge: "NEXT".into(),
-                            accent: "#6366F1".into(),
+                            accent: "#64748B".into(),
                             action: ButtonAction::Media {
                                 command: MediaCommand::NextTrack,
                             },
@@ -370,9 +395,9 @@ impl Default for DeckConfig {
                         DeckButton {
                             id: "vol_down".into(),
                             label: "Тише".into(),
-                            icon: "sound".into(),
+                            icon: "volume-1".into(),
                             badge: "VOL -".into(),
-                            accent: "#38BDF8".into(),
+                            accent: "#3B82F6".into(),
                             action: ButtonAction::Media {
                                 command: MediaCommand::VolumeDown,
                             },
@@ -380,19 +405,17 @@ impl Default for DeckConfig {
                         DeckButton {
                             id: "vol_mute".into(),
                             label: "Без звука".into(),
-                            icon: "mic".into(),
+                            icon: "volume-x".into(),
                             badge: "MUTE".into(),
                             accent: "#EF4444".into(),
-                            action: ButtonAction::Media {
-                                command: MediaCommand::VolumeMute,
-                            },
+                            action: ButtonAction::SystemSpeakerMute,
                         },
                         DeckButton {
                             id: "vol_up".into(),
                             label: "Громче".into(),
-                            icon: "sound".into(),
+                            icon: "volume-2".into(),
                             badge: "VOL +".into(),
-                            accent: "#38BDF8".into(),
+                            accent: "#3B82F6".into(),
                             action: ButtonAction::Media {
                                 command: MediaCommand::VolumeUp,
                             },
@@ -400,39 +423,67 @@ impl Default for DeckConfig {
                     ],
                 },
                 DeckPage {
-                    id: "soundboard".into(),
-                    name: "Саундборд".into(),
-                    icon: "sound".into(),
+                    id: "capture".into(),
+                    name: "Запись & OBS".into(),
+                    icon: "video".into(),
                     columns: 3,
                     buttons: vec![
                         DeckButton {
-                            id: "sfx_notify".into(),
-                            label: "Звук Windows".into(),
-                            icon: "sound".into(),
-                            badge: "SFX".into(),
+                            id: "built_in_rec".into(),
+                            label: "Запись VeltDeck".into(),
+                            icon: "circle-dot".into(),
+                            badge: "MP4".into(),
+                            accent: "#EF4444".into(),
+                            action: ButtonAction::ScreenRecord,
+                        },
+                        DeckButton {
+                            id: "obs_rec".into(),
+                            label: "OBS Запись".into(),
+                            icon: "video".into(),
+                            badge: "OBS".into(),
+                            accent: "#EF4444".into(),
+                            action: ButtonAction::Obs {
+                                action: ObsAction::ToggleRecord,
+                            },
+                        },
+                        DeckButton {
+                            id: "obs_replay".into(),
+                            label: "OBS Клип".into(),
+                            icon: "clapperboard".into(),
+                            badge: "REPLAY".into(),
+                            accent: "#10B981".into(),
+                            action: ButtonAction::Obs {
+                                action: ObsAction::SaveReplay,
+                            },
+                        },
+                        DeckButton {
+                            id: "obs_stream".into(),
+                            label: "OBS Стрим".into(),
+                            icon: "radio".into(),
+                            badge: "LIVE".into(),
+                            accent: "#6366F1".into(),
+                            action: ButtonAction::Obs {
+                                action: ObsAction::ToggleStream,
+                            },
+                        },
+                        DeckButton {
+                            id: "open_rec_dir".into(),
+                            label: "Папка записей".into(),
+                            icon: "folder".into(),
+                            badge: "DIR".into(),
                             accent: "#F59E0B".into(),
-                            action: ButtonAction::PlaySound {
-                                path: "C:\\Windows\\Media\\Windows Notify System Generic.wav".into(),
+                            action: ButtonAction::Command {
+                                command: "explorer %USERPROFILE%\\Videos\\VeltDeck".into(),
                             },
                         },
                         DeckButton {
                             id: "sfx_tada".into(),
-                            label: "Та-да!".into(),
-                            icon: "clip".into(),
+                            label: "Звук Та-да".into(),
+                            icon: "bell".into(),
                             badge: "SFX".into(),
-                            accent: "#EC4899".into(),
+                            accent: "#8B5CF6".into(),
                             action: ButtonAction::PlaySound {
                                 path: "C:\\Windows\\Media\\tada.wav".into(),
-                            },
-                        },
-                        DeckButton {
-                            id: "sfx_chime".into(),
-                            label: "Дзынь".into(),
-                            icon: "media".into(),
-                            badge: "SFX".into(),
-                            accent: "#38BDF8".into(),
-                            action: ButtonAction::PlaySound {
-                                path: "C:\\Windows\\Media\\chimes.wav".into(),
                             },
                         },
                     ],
@@ -456,7 +507,7 @@ impl DeckConfig {
                 .with_context(|| format!("failed to read {}", path.display()))?;
             let mut cfg: Self = toml::from_str(&raw)
                 .with_context(|| format!("failed to parse {}", path.display()))?;
-            if cfg.migrate_legacy_emoji_icons() {
+            if cfg.normalize_all_icons() {
                 let _ = cfg.save(path);
             }
             Ok(cfg)
@@ -467,33 +518,18 @@ impl DeckConfig {
         }
     }
 
-    fn migrate_legacy_emoji_icons(&mut self) -> bool {
+    fn normalize_all_icons(&mut self) -> bool {
         let mut changed = false;
-        let map_icon = |s: &str| -> Option<&'static str> {
-            match s {
-                "💬" => Some("discord"),
-                "▶" | "⏯" => Some("youtube"),
-                "🎬" | "⚡" | "🎉" => Some("clip"),
-                "⏺" | "🔴" | "🎥" => Some("record"),
-                "🎙" | "🔇" => Some("mic"),
-                "📸" | "🎮" => Some("screenshot"),
-                "📺" | "📡" => Some("twitch"),
-                "✈" => Some("telegram"),
-                "📊" | "🟢" => Some("system"),
-                "🎵" | "⏮" | "⏭" | "✨" => Some("media"),
-                "🔊" | "🔉" | "🔔" => Some("sound"),
-                "📁" | "🎛" => Some("folder"),
-                _ => None,
-            }
-        };
         for page in &mut self.pages {
-            if let Some(new_ic) = map_icon(&page.icon) {
-                page.icon = new_ic.to_string();
+            let norm = icons::normalize_icon_key(&page.icon);
+            if norm != page.icon {
+                page.icon = norm;
                 changed = true;
             }
             for btn in &mut page.buttons {
-                if let Some(new_ic) = map_icon(&btn.icon) {
-                    btn.icon = new_ic.to_string();
+                let norm = icons::normalize_icon_key(&btn.icon);
+                if norm != btn.icon {
+                    btn.icon = norm;
                     changed = true;
                 }
             }
@@ -529,8 +565,8 @@ mod tests {
         let text = toml::to_string_pretty(&cfg).unwrap();
         let parsed: DeckConfig = toml::from_str(&text).unwrap();
         assert_eq!(cfg, parsed);
-        assert!(parsed.find_button("discord").is_some());
-        assert!(parsed.find_button("sfx_tada").is_some());
-        assert_eq!(parsed.theme, DeckTheme::Obsidian);
+        assert!(parsed.find_button("sys_mic").is_some());
+        assert!(parsed.find_button("discord_mic_toggle").is_some());
+        assert!(parsed.find_button("screen_rec").is_some());
     }
 }
