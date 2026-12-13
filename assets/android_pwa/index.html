@@ -7,1015 +7,440 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <title>VeltDeck v2.0</title>
 <style>
-:root{
-  --bg:#0B0C10;--surface:#14161D;--surface2:#1B1E28;--border:#252936;
-  --text:#F3F4F6;--text2:#9CA3AF;--muted:#6B7280;
-  --accent:#6366F1;--accent-soft:rgba(99,102,241,.16);
-  --ok:#10B981;--danger:#EF4444;--warn:#F59E0B;
-  --radius:14px;--safe-top:env(safe-area-inset-top,0px);--safe-bot:env(safe-area-inset-bottom,0px);
-}
-body.light{
-  --bg:#F4F5F8;--surface:#FFFFFF;--surface2:#ECEEF3;--border:#DFE3EC;
-  --text:#111827;--text2:#4B5563;--muted:#9CA3AF;
-  --accent-soft:rgba(99,102,241,.12);
-}
+:root{--bg:#0B0C10;--s1:#14161D;--s2:#1B1E28;--bd:#252936;--t1:#F3F4F6;--t2:#9CA3AF;--mut:#6B7280;--acc:#6366F1;--acc2:rgba(99,102,241,.16);--ok:#10B981;--err:#EF4444;--wrn:#F59E0B}
+body.light{--bg:#F4F5F8;--s1:#FFF;--s2:#ECEEF3;--bd:#DFE3EC;--t1:#111827;--t2:#4B5563;--mut:#9CA3AF;--acc2:rgba(99,102,241,.12)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
-#app{display:flex;flex-direction:column;width:100%;height:100%;padding-top:var(--safe-top);padding-bottom:var(--safe-bot);transition:filter .2s}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+#app{display:flex;flex-direction:column;width:100%;height:100%;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);transition:filter .2s}
 body.dimmed #app{filter:brightness(.52)}
-
-/* Thin Top Status Bar (34px) */
-.topbar{height:36px;min-height:36px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid var(--border);background:var(--surface)}
-.tb-left,.tb-right{display:flex;align-items:center;gap:6px;min-width:0}
-.conn-dot{width:8px;height:8px;border-radius:99px;background:var(--danger);flex-shrink:0}
-.conn-dot.on{background:var(--ok)}
-.stat-chip{font-size:11px;font-weight:600;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:99px;padding:3px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-.rec-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:rgba(239,68,68,.18);color:var(--danger);border:1px solid rgba(239,68,68,.4);display:none;white-space:nowrap}
-.rec-badge.rep{background:rgba(16,185,129,.16);color:var(--ok);border-color:rgba(16,185,129,.4)}
-.icon-btn{width:28px;height:28px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
-.icon-btn:active{transform:scale(.93)}
-.svg-ic{width:16px;height:16px;display:inline-block;background-color:currentColor;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-
-/* Main Stage */
-.stage{flex:1;min-height:0;position:relative;overflow:hidden;display:flex;flex-direction:column}
-.view{display:none;flex:1;min-height:0;flex-direction:column;overflow:hidden}
-.view.active{display:flex}
-
-/* Mode 1: Deck (Zero Vertical Scroll + Gestures) */
-.deck-header{display:flex;align-items:center;justify-content:space-between;padding:5px 12px 2px;min-height:24px}
-.deck-crumb{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text2)}
-.back-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:7px;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-size:11px;cursor:pointer}
-.page-dots{display:flex;align-items:center;gap:5px}
-.pdot{width:6px;height:6px;border-radius:99px;background:var(--border);transition:all .18s}
-.pdot.active{width:16px;background:var(--accent)}
-
-/* SMTC Mini-Player bar (shown on Music page) */
-.smtc-bar{margin:4px 10px 2px;padding:7px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--border);display:none;align-items:center;gap:9px}
-.smtc-bar.show{display:flex}
-.smtc-art{width:36px;height:36px;border-radius:8px;object-fit:cover;background:var(--surface2);flex-shrink:0}
-.smtc-meta{flex:1;min-width:0}
-.smtc-title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.smtc-artist{font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.smtc-ctrls{display:flex;gap:4px}
-.smtc-btn{width:28px;height:28px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);display:flex;align-items:center;justify-content:center}
-
-/* Conflict-free Full-Fit Grid */
-.deck-grid-wrap{flex:1;min-height:0;padding:8px 10px 10px;display:flex;touch-action:none}
-.deck-grid{flex:1;display:grid;gap:8px;width:100%;height:100%;grid-auto-rows:1fr}
-.tile{position:relative;border-radius:var(--radius);background:var(--surface);border:1px solid var(--border);padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;overflow:hidden;transition:transform .09s,border-color .15s,background .15s}
-.tile.pressed{transform:scale(.95);background:var(--surface2)}
-.tile.span-c2{grid-column:span 2}
-.tile.span-r2{grid-row:span 2}
-.tile-ic-box{width:40px;height:40px;border-radius:11px;background:var(--surface2);display:flex;align-items:center;justify-content:center;position:relative}
-.tile-ic-box img{width:24px;height:24px;object-fit:contain;border-radius:4px}
-.tile-lbl{font-size:12px;font-weight:600;text-align:center;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.tile-badge{position:absolute;top:6px;right:7px;font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.03em}
-.tile-swipe-hint{position:absolute;top:6px;left:7px;font-size:10px;color:var(--warn);opacity:.85}
-.tile-accent-bar{position:absolute;bottom:0;left:18%;right:18%;height:2.5px;border-radius:3px 3px 0 0;opacity:.85}
-.tile-vu{position:absolute;bottom:0;left:0;height:3px;background:var(--ok);transition:width .1s}
-.tile-vol-hud{position:absolute;inset:0;background:rgba(11,12,16,.84);display:none;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:18px;font-weight:700;color:#fff;z-index:4}
-.tile-vol-hud.show{display:flex}
-
-/* Folder Popup Overlay */
-.popup-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.62);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:18px;z-index:40}
-.popup-backdrop.show{display:flex}
-.popup-card{width:100%;max-width:360px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
-.popup-head{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:700}
-.popup-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.popup-grid .tile{min-height:84px}
-
-/* Mode 2: Mixer */
-.scroll-pad{flex:1;overflow-y:auto;padding:10px 12px 16px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:11px 12px;display:flex;flex-direction:column;gap:9px}
-.card-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;display:flex;align-items:center;justify-content:space-between}
-.pill-row{display:flex;flex-wrap:wrap;gap:6px}
-.pill{padding:6px 11px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text2);cursor:pointer}
-.pill.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
-.mix-row{display:flex;align-items:center;gap:10px}
-.mix-mute{width:34px;height:34px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer}
-.mix-mute.muted{background:rgba(239,68,68,.16);border-color:var(--danger);color:var(--danger)}
-.mix-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.mix-top{display:flex;justify-content:space-between;font-size:12px;font-weight:600}
-.mix-top span:last-child{color:var(--text2);font-variant-numeric:tabular-nums}
-.vu-track{height:3px;border-radius:3px;background:var(--surface2);overflow:hidden}
-.vu-fill{height:100%;background:var(--ok);transition:width .12s}
-input[type=range]{width:100%;accent-color:var(--accent);height:22px;margin:0}
-
-/* Mode 3: System Monitor (Task Manager) */
-.mon-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mon-card{background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:9px 10px;display:flex;flex-direction:column;gap:5px}
-.mon-head{display:flex;justify-content:space-between;align-items:baseline}
-.mon-lbl{font-size:11px;font-weight:700;color:var(--text2)}
-.mon-val{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
-.mon-sub{font-size:10px;color:var(--muted)}
-canvas.spark{width:100%;height:42px;display:block}
-.proc-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}
-.proc-row:last-child{border-bottom:none}
-.proc-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
-.proc-stat{font-size:11px;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap}
-.kill-btn{padding:4px 8px;border-radius:7px;border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.12);color:var(--danger);font-size:10px;font-weight:700;cursor:pointer}
-.kill-btn.armed{background:var(--danger);color:#fff}
-
-/* Mode 4: Clock + Pomodoro + OLED Shift */
-.clock-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:14px;transition:transform 1.2s ease}
-.clock-digits{font-size:clamp(56px,18vw,96px);font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}
-.clock-date{font-size:14px;color:var(--text2);font-weight:500}
-.flip-wrap{display:flex;gap:10px;align-items:center}
-.flip-box{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px 20px;font-size:clamp(46px,15vw,76px);font-weight:700;font-variant-numeric:tabular-nums;position:relative}
-.flip-box::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--bg);opacity:.7}
-.oled-mode{background:#000!important}
-.oled-mode .clock-digits{color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.35);font-weight:300}
-.oled-mode .clock-date{color:rgba(255,255,255,.28)}
-.pomo-box{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 22px;border-radius:16px;background:var(--surface);border:1px solid var(--border)}
-.pomo-time{font-size:46px;font-weight:700;font-variant-numeric:tabular-nums}
-
-/* Bottom 4-Icon Dock (52px) */
-.dock{height:54px;min-height:54px;background:var(--surface);border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(4,1fr);padding:4px 8px}
-.dock-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);font-size:10px;font-weight:600;border-radius:10px;cursor:pointer}
-.dock-item.active{color:var(--accent);background:var(--accent-soft)}
-
-/* Top Drawer: Touchpad + Wireless Keyboard + Shared Clipboard */
-.drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(5px);display:none;flex-direction:column;z-index:50}
-.drawer-bg.show{display:flex}
-.drawer-panel{background:var(--surface);border-bottom:1px solid var(--border);border-radius:0 0 20px 20px;padding:12px 14px 16px;display:flex;flex-direction:column;gap:10px;max-height:86%;overflow-y:auto}
-.touchpad-area{height:190px;border-radius:14px;background:var(--bg);border:1px dashed var(--border);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px;touch-action:none}
-.row-gap{display:flex;gap:8px;align-items:center}
-.btn{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:12px;font-weight:600;text-align:center;cursor:pointer}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.txt-in{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;outline:none}
-
-/* 6-Second Instant Replay Clip Action Toast */
-.clip-toast{position:fixed;left:10px;right:10px;bottom:64px;background:var(--surface);border:1px solid var(--ok);border-radius:14px;padding:10px 12px;display:none;flex-direction:column;gap:8px;box-shadow:0 12px 30px rgba(0,0,0,.45);z-index:45}
-.clip-toast.show{display:flex}
-.clip-toast-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700}
-
-/* Generic Toast & Pairing Lock */
-.mini-toast{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 14px;border-radius:99px;font-size:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .18s;z-index:60;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
-.mini-toast.show{opacity:1}
-.pair-lock{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;z-index:80}
-.pair-lock.show{display:flex}
+.topbar{height:36px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid var(--bd);background:var(--s1);flex-shrink:0}
+.row{display:flex;align-items:center;gap:6px;min-width:0}
+.dot{width:8px;height:8px;border-radius:99px;background:var(--err);flex-shrink:0}.dot.on{background:var(--ok)}
+.chip{font-size:11px;font-weight:600;color:var(--t2);background:var(--s2);border:1px solid var(--bd);border-radius:99px;padding:3px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.rbadge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:rgba(239,68,68,.18);color:var(--err);border:1px solid rgba(239,68,68,.4);display:none;white-space:nowrap}
+.rbadge.rep{background:rgba(16,185,129,.16);color:var(--ok);border-color:rgba(16,185,129,.4)}
+.ibtn{width:28px;height:28px;border-radius:8px;border:1px solid var(--bd);background:var(--s2);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.ibtn:active{transform:scale(.93)}
+.ic{width:16px;height:16px;display:inline-block;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
+.stage{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.view{display:none;flex:1;min-height:0;flex-direction:column;overflow:hidden}.view.active{display:flex}
+.dhdr{display:flex;align-items:center;justify-content:space-between;padding:5px 12px 2px;min-height:24px}
+.crumb{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--t2)}
+.bchip{padding:2px 8px;border-radius:7px;background:var(--s2);border:1px solid var(--bd);color:var(--t1);font-size:11px;cursor:pointer}
+.dots{display:flex;gap:5px}.pdot{width:6px;height:6px;border-radius:99px;background:var(--bd);transition:.18s}.pdot.on{width:16px;background:var(--acc)}
+.smtc{margin:4px 10px 2px;padding:7px 10px;border-radius:12px;background:var(--s1);border:1px solid var(--bd);display:none;align-items:center;gap:9px}.smtc.show{display:flex}
+.art{width:36px;height:36px;border-radius:8px;object-fit:cover;background:var(--s2);flex-shrink:0}
+.meta{flex:1;min-width:0}.mt1{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mt2{font-size:10px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gwrap{flex:1;min-height:0;padding:8px 10px 10px;display:flex;touch-action:none}
+.grid{flex:1;display:grid;gap:8px;width:100%;height:100%;grid-auto-rows:1fr}
+.tile{position:relative;border-radius:14px;background:var(--s1);border:1px solid var(--bd);padding:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;overflow:hidden;transition:transform .09s,background .12s}
+.tile.pr{transform:scale(.95);background:var(--s2)}.tile.c2{grid-column:span 2}.tile.r2{grid-row:span 2}
+.tbox{width:38px;height:38px;border-radius:11px;background:var(--s2);display:flex;align-items:center;justify-content:center}.tbox img{width:24px;height:24px;object-fit:contain;border-radius:4px}
+.tlbl{font-size:12px;font-weight:600;text-align:center;line-height:1.15;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tbdg{position:absolute;top:6px;right:7px;font-size:9px;font-weight:700;color:var(--mut)}
+.tswp{position:absolute;top:6px;left:7px;font-size:10px;color:var(--wrn)}
+.tbar{position:absolute;bottom:0;left:18%;right:18%;height:2.5px;border-radius:3px 3px 0 0;opacity:.85}
+.tvu{position:absolute;bottom:0;left:0;height:3px;background:var(--ok);transition:width .1s}
+.vhud{position:absolute;inset:0;background:rgba(11,12,16,.84);display:none;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;z-index:4}.vhud.show{display:flex}
+.popbg,.drwbg{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);display:none;z-index:45}.popbg.show{display:flex;align-items:center;justify-content:center;padding:18px}.drwbg.show{display:flex;flex-direction:column}
+.popcard{width:100%;max-width:360px;background:var(--s1);border:1px solid var(--bd);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.popgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.popgrid .tile{min-height:82px}
+.drw{background:var(--s1);border-bottom:1px solid var(--bd);border-radius:0 0 20px 20px;padding:12px 14px 16px;display:flex;flex-direction:column;gap:10px;max-height:86%;overflow-y:auto}
+.spad{flex:1;overflow-y:auto;padding:10px 12px 16px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+.card{background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:11px 12px;display:flex;flex-direction:column;gap:9px}
+.ctitle{font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;display:flex;align-items:center;justify-content:space-between}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{padding:6px 11px;border-radius:99px;background:var(--s2);border:1px solid var(--bd);font-size:12px;font-weight:600;color:var(--t2);cursor:pointer}.pill.on{background:var(--acc2);border-color:var(--acc);color:var(--acc)}
+.mrow{display:flex;align-items:center;gap:10px}
+.mmute{width:34px;height:34px;border-radius:10px;background:var(--s2);border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer}.mmute.m{background:rgba(239,68,68,.16);border-color:var(--err);color:var(--err)}
+.mmid{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mtop{display:flex;justify-content:space-between;font-size:12px;font-weight:600}.mtop span:last-child{color:var(--t2);font-variant-numeric:tabular-nums}
+.vu{height:3px;border-radius:3px;background:var(--s2);overflow:hidden}.vuf{height:100%;background:var(--ok);transition:width .12s}
+input[type=range]{width:100%;accent-color:var(--acc);height:22px;margin:0}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mcard{background:var(--s1);border:1px solid var(--bd);border-radius:13px;padding:9px 10px;display:flex;flex-direction:column;gap:4px}
+.mhead{display:flex;justify-content:space-between;align-items:baseline}.mlbl{font-size:11px;font-weight:700;color:var(--t2)}.mval{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}.msub{font-size:10px;color:var(--mut)}
+canvas.sp{width:100%;height:42px;display:block}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd)}.prow:last-child{border-bottom:none}
+.pname{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}.pstat{font-size:11px;color:var(--t2);font-variant-numeric:tabular-nums}
+.kbtn{padding:4px 8px;border-radius:7px;border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.12);color:var(--err);font-size:10px;font-weight:700;cursor:pointer}.kbtn.arm{background:var(--err);color:#fff}
+.cstage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:14px;transition:transform 1.2s ease}
+.cdig{font-size:clamp(56px,18vw,96px);font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}.cdat{font-size:14px;color:var(--t2)}
+.fbox{background:var(--s1);border:1px solid var(--bd);border-radius:16px;padding:16px 20px;font-size:clamp(46px,15vw,76px);font-weight:700;font-variant-numeric:tabular-nums;position:relative}
+.fbox::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--bg);opacity:.7}
+.oled{background:#000!important}.oled .cdig{color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.35);font-weight:300}.oled .cdat{color:rgba(255,255,255,.28)}
+.dock{height:54px;background:var(--s1);border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(4,1fr);padding:4px 8px;flex-shrink:0}
+.ditem{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mut);font-size:10px;font-weight:600;border-radius:10px;cursor:pointer}.ditem.on{color:var(--acc);background:var(--acc2)}
+.tpad{height:185px;border-radius:14px;background:var(--bg);border:1px dashed var(--bd);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;touch-action:none}
+.btn{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--s2);color:var(--t1);font-size:12px;font-weight:600;text-align:center;cursor:pointer}.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.tin{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--t1);font-size:13px;outline:none}
+.ctoast{position:fixed;left:10px;right:10px;bottom:64px;background:var(--s1);border:1px solid var(--ok);border-radius:14px;padding:10px 12px;display:none;flex-direction:column;gap:8px;box-shadow:0 12px 30px rgba(0,0,0,.45);z-index:48}.ctoast.show{display:flex}
+.toast{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);background:var(--s2);border:1px solid var(--bd);padding:7px 14px;border-radius:99px;font-size:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .18s;z-index:60;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}.toast.show{opacity:1}
+.plock{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;z-index:80}.plock.show{display:flex}
 </style>
 </head>
 <body>
 <div id="app">
-  <!-- Thin Top Status Bar -->
   <div class="topbar">
-    <div class="tb-left">
-      <div class="conn-dot" id="connDot"></div>
-      <div class="stat-chip" id="statChip" onclick="switchMode('monitor')">CPU 0% · RAM 0%</div>
-      <div class="rec-badge" id="recBadge">REC</div>
+    <div class="row">
+      <div class="dot" id="dot"></div>
+      <div class="chip" id="schip" onclick="swMode('monitor')">CPU 0% · RAM 0%</div>
+      <div class="rbadge" id="rbadge">REC</div>
     </div>
-    <div class="tb-right">
-      <div class="icon-btn" title="Тачпад и Клавиатура" onclick="toggleDrawer('touchpad')">
-        <span class="svg-ic" style="-webkit-mask-image:url('/svg/keyboard');mask-image:url('/svg/keyboard')"></span>
-      </div>
-      <div class="icon-btn" title="Настройки" onclick="toggleDrawer('settings')">
-        <span class="svg-ic" style="-webkit-mask-image:url('/svg/settings');mask-image:url('/svg/settings')"></span>
-      </div>
+    <div class="row">
+      <div class="ibtn" onclick="togDrw('touchpad')"><span class="ic" style="--m:url('/svg/keyboard')"></span></div>
+      <div class="ibtn" onclick="togDrw('settings')"><span class="ic" style="--m:url('/svg/settings')"></span></div>
     </div>
   </div>
-
-  <!-- Main Stage -->
   <div class="stage">
-    <!-- MODE 1: DECK -->
-    <div class="view active" id="view-deck">
-      <div class="deck-header">
-        <div class="deck-crumb" id="deckCrumb">Главное</div>
-        <div class="page-dots" id="pageDots"></div>
-      </div>
-      <div class="smtc-bar" id="smtcBar">
-        <img class="smtc-art" id="smtcArt" alt="">
-        <div class="smtc-meta">
-          <div class="smtc-title" id="smtcTitle">—</div>
-          <div class="smtc-artist" id="smtcArtist"></div>
-        </div>
-        <div class="smtc-ctrls">
-          <div class="smtc-btn" onclick="sendMedia('prev_track')"><span class="svg-ic" style="width:13px;height:13px;-webkit-mask-image:url('/svg/skip-back');mask-image:url('/svg/skip-back')"></span></div>
-          <div class="smtc-btn" onclick="sendMedia('play_pause')"><span class="svg-ic" style="width:13px;height:13px;-webkit-mask-image:url('/svg/play');mask-image:url('/svg/play')"></span></div>
-          <div class="smtc-btn" onclick="sendMedia('next_track')"><span class="svg-ic" style="width:13px;height:13px;-webkit-mask-image:url('/svg/skip-forward');mask-image:url('/svg/skip-forward')"></span></div>
+    <div class="view active" id="v-deck">
+      <div class="dhdr"><div class="crumb" id="crumb">Главное</div><div class="dots" id="dots"></div></div>
+      <div class="smtc" id="smtc">
+        <img class="art" id="sart" alt="">
+        <div class="meta"><div class="mt1" id="stitle">—</div><div class="mt2" id="sartst"></div></div>
+        <div class="row">
+          <div class="ibtn" onclick="sendMedia('prev_track')"><span class="ic" style="width:13px;height:13px;--m:url('/svg/skip-back')"></span></div>
+          <div class="ibtn" onclick="sendMedia('play_pause')"><span class="ic" style="width:13px;height:13px;--m:url('/svg/play')"></span></div>
+          <div class="ibtn" onclick="sendMedia('next_track')"><span class="ic" style="width:13px;height:13px;--m:url('/svg/skip-forward')"></span></div>
         </div>
       </div>
-      <div class="deck-grid-wrap" id="deckWrap">
-        <div class="deck-grid" id="deckGrid"></div>
-      </div>
+      <div class="gwrap"><div class="grid" id="dgrid"></div></div>
     </div>
-
-    <!-- MODE 2: MIXER -->
-    <div class="view" id="view-mixer">
-      <div class="scroll-pad" id="mixerContent"></div>
-    </div>
-
-    <!-- MODE 3: MONITOR (MINI TASK MANAGER) -->
-    <div class="view" id="view-monitor">
-      <div class="scroll-pad">
-        <div class="mon-grid">
-          <div class="mon-card">
-            <div class="mon-head"><span class="mon-lbl">CPU</span><span class="mon-val" id="mCpuVal">0%</span></div>
-            <canvas class="spark" id="cvCpu" width="220" height="44"></canvas>
-          </div>
-          <div class="mon-card">
-            <div class="mon-head"><span class="mon-lbl">RAM</span><span class="mon-val" id="mRamVal">0%</span></div>
-            <div class="mon-sub" id="mRamSub">0 / 0 ГБ</div>
-            <canvas class="spark" id="cvRam" width="220" height="44"></canvas>
-          </div>
-          <div class="mon-card">
-            <div class="mon-head"><span class="mon-lbl">GPU</span><span class="mon-val" id="mGpuVal">—</span></div>
-            <div class="mon-sub" id="mGpuSub">Нет NVIDIA / простоя</div>
-            <canvas class="spark" id="cvGpu" width="220" height="44"></canvas>
-          </div>
-          <div class="mon-card">
-            <div class="mon-head"><span class="mon-lbl">СЕТЬ & PING</span><span class="mon-val" id="mPingVal">—</span></div>
-            <div class="mon-sub" id="mNetSub">↓ 0 · ↑ 0 Мбит/с</div>
-            <canvas class="spark" id="cvNet" width="220" height="44"></canvas>
-          </div>
+    <div class="view" id="v-mixer"><div class="spad" id="mixBox"></div></div>
+    <div class="view" id="v-monitor">
+      <div class="spad">
+        <div class="mgrid">
+          <div class="mcard"><div class="mhead"><span class="mlbl">CPU</span><span class="mval" id="mCpu">0%</span></div><canvas class="sp" id="cCpu" width="220" height="44"></canvas></div>
+          <div class="mcard"><div class="mhead"><span class="mlbl">RAM</span><span class="mval" id="mRam">0%</span></div><div class="msub" id="mRamS">0/0 ГБ</div><canvas class="sp" id="cRam" width="220" height="44"></canvas></div>
+          <div class="mcard"><div class="mhead"><span class="mlbl">GPU</span><span class="mval" id="mGpu">—</span></div><div class="msub" id="mGpuS">—</div><canvas class="sp" id="cGpu" width="220" height="44"></canvas></div>
+          <div class="mcard"><div class="mhead"><span class="mlbl">СЕТЬ & PING</span><span class="mval" id="mPing">—</span></div><div class="msub" id="mNetS">↓0 ↑0</div><canvas class="sp" id="cNet" width="220" height="44"></canvas></div>
         </div>
         <div class="card">
-          <div class="card-title"><span>Сеть, VPN и Диск</span><span id="mDiskSub">C: —</span></div>
-          <div class="pill-row" id="vpnBadges"></div>
-          <div id="brightnessBox" style="display:none">
-            <div class="mix-top"><span>Яркость монитора (DDC/CI)</span><span id="briVal">70%</span></div>
-            <input type="range" min="0" max="100" id="briSlider" oninput="onBrightnessSlide(this.value)">
-          </div>
+          <div class="ctitle"><span>Сеть, VPN и Диск</span><span id="mDisk"></span></div>
+          <div class="pills" id="vpns"></div>
+          <div id="briBox" style="display:none"><div class="mtop"><span>Яркость (DDC/CI)</span><span id="briV">70%</span></div><input type="range" min="0" max="100" id="briS" oninput="onBri(this.value)"></div>
         </div>
         <div class="card">
-          <div class="card-title">
-            <span>Топ-процессы</span>
-            <div class="pill-row">
-              <span class="pill active" id="sortCpu" onclick="setProcSort('cpu')">CPU</span>
-              <span class="pill" id="sortRam" onclick="setProcSort('ram')">RAM</span>
-            </div>
-          </div>
-          <div id="procList"></div>
+          <div class="ctitle"><span>Топ-процессы</span><div class="pills"><span class="pill on" id="soCpu" onclick="setSort('cpu')">CPU</span><span class="pill" id="soRam" onclick="setSort('ram')">RAM</span></div></div>
+          <div id="procs"></div>
         </div>
       </div>
     </div>
-
-    <!-- MODE 4: CLOCK -->
-    <div class="view" id="view-clock">
-      <div style="padding:8px 12px 0;display:flex;justify-content:center">
-        <div class="pill-row">
-          <span class="pill active" data-ct="min" onclick="setClockTheme('min')">Минимал</span>
-          <span class="pill" data-ct="flip" onclick="setClockTheme('flip')">Флип</span>
-          <span class="pill" data-ct="dash" onclick="setClockTheme('dash')">Дашборд</span>
-          <span class="pill" data-ct="oled" onclick="setClockTheme('oled')">OLED</span>
-          <span class="pill" data-ct="pomo" onclick="setClockTheme('pomo')">Помодоро</span>
-        </div>
-      </div>
-      <div class="clock-stage" id="clockStage"></div>
+    <div class="view" id="v-clock">
+      <div style="padding:8px 12px 0;display:flex;justify-content:center"><div class="pills">
+        <span class="pill on" data-ct="min" onclick="setCT('min')">Минимал</span>
+        <span class="pill" data-ct="flip" onclick="setCT('flip')">Флип</span>
+        <span class="pill" data-ct="dash" onclick="setCT('dash')">Дашборд</span>
+        <span class="pill" data-ct="oled" onclick="setCT('oled')">OLED</span>
+        <span class="pill" data-ct="pomo" onclick="setCT('pomo')">Помодоро</span>
+      </div></div>
+      <div class="cstage" id="cstage"></div>
     </div>
   </div>
-
-  <!-- Clean 4-Icon Bottom Dock -->
   <div class="dock">
-    <div class="dock-item active" data-mode="deck" onclick="switchMode('deck')">
-      <span class="svg-ic" style="-webkit-mask-image:url('/svg/layout-grid');mask-image:url('/svg/layout-grid')"></span>
-      <span>Пульт</span>
-    </div>
-    <div class="dock-item" data-mode="mixer" onclick="switchMode('mixer')">
-      <span class="svg-ic" style="-webkit-mask-image:url('/svg/sliders-horizontal');mask-image:url('/svg/sliders-horizontal')"></span>
-      <span>Микшер</span>
-    </div>
-    <div class="dock-item" data-mode="monitor" onclick="switchMode('monitor')">
-      <span class="svg-ic" style="-webkit-mask-image:url('/svg/activity');mask-image:url('/svg/activity')"></span>
-      <span>Монитор</span>
-    </div>
-    <div class="dock-item" data-mode="clock" onclick="switchMode('clock')">
-      <span class="svg-ic" style="-webkit-mask-image:url('/svg/clock');mask-image:url('/svg/clock')"></span>
-      <span>Часы</span>
-    </div>
+    <div class="ditem on" data-m="deck" onclick="swMode('deck')"><span class="ic" style="--m:url('/svg/layout-grid')"></span><span>Пульт</span></div>
+    <div class="ditem" data-m="mixer" onclick="swMode('mixer')"><span class="ic" style="--m:url('/svg/sliders-horizontal')"></span><span>Микшер</span></div>
+    <div class="ditem" data-m="monitor" onclick="swMode('monitor')"><span class="ic" style="--m:url('/svg/activity')"></span><span>Монитор</span></div>
+    <div class="ditem" data-m="clock" onclick="swMode('clock')"><span class="ic" style="--m:url('/svg/clock')"></span><span>Часы</span></div>
   </div>
 </div>
 
-<!-- Folder Popup Overlay -->
-<div class="popup-backdrop" id="popupBg" onclick="if(event.target===this)closePopup()">
-  <div class="popup-card">
-    <div class="popup-head">
-      <span id="popupTitle">Папка</span>
-      <div class="icon-btn" onclick="closePopup()"><span class="svg-ic" style="-webkit-mask-image:url('/svg/x');mask-image:url('/svg/x')"></span></div>
-    </div>
-    <div class="popup-grid" id="popupGrid"></div>
+<div class="popbg" id="popbg" onclick="if(event.target===this)closePop()"><div class="popcard"><div class="row" style="justify-content:space-between;font-size:14px;font-weight:700"><span id="popT">Папка</span><div class="ibtn" onclick="closePop()"><span class="ic" style="--m:url('/svg/x')"></span></div></div><div class="popgrid" id="popG"></div></div></div>
+<div class="drwbg" id="d-touchpad" onclick="if(event.target===this)closeDrws()"><div class="drw">
+  <div class="row" style="justify-content:space-between;font-size:14px;font-weight:700"><span>Тачпад · Клавиатура · Буфер ПК</span><div class="ibtn" onclick="closeDrws()"><span class="ic" style="--m:url('/svg/x')"></span></div></div>
+  <div class="tpad" id="tpad">1 палец = курсор · тап = ЛКМ · 2 пальца = скролл / ПКМ</div>
+  <div class="row"><div class="btn" onclick="wsSend({type:'touchpad_click',button:'left'})">ЛКМ</div><div class="btn" onclick="wsSend({type:'touchpad_click',button:'right'})">ПКМ</div><div class="btn" onclick="wsSend({type:'keyboard_key',key:'enter'})">Enter</div><div class="btn" onclick="wsSend({type:'keyboard_key',key:'backspace'})">⌫</div></div>
+  <div class="row"><input class="tin" id="kbin" placeholder="Ввод текста на ПК (RU/EN)..." onkeydown="if(event.key==='Enter')sendKb()"><div class="btn p" style="flex:0 0 auto;padding:10px 14px" onclick="sendKb()">Ввести</div></div>
+  <div class="row"><div class="btn" onclick="wsSend({type:'clipboard_pull'})">📋 Забрать с ПК</div><div class="btn" onclick="pushClip()">📤 Отправить на ПК</div></div>
+  <div id="clipP" style="font-size:11px;color:var(--t2);word-break:break-all;display:none"></div>
+</div></div>
+<div class="drwbg" id="d-settings" onclick="if(event.target===this)closeDrws()"><div class="drw">
+  <div class="row" style="justify-content:space-between;font-size:14px;font-weight:700"><span>Настройки Android-пульта</span><div class="ibtn" onclick="closeDrws()"><span class="ic" style="--m:url('/svg/x')"></span></div></div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><span>Всегда экран (Wake Lock)</span><span class="pill on" id="sWake" onclick="togPref('wake')">ВКЛ</span></div>
+    <div class="row" style="justify-content:space-between"><span>Ночной OLED-димер</span><span class="pill" id="sDim" onclick="togPref('dim')">ВЫКЛ</span></div>
+    <div class="row" style="justify-content:space-between"><span>Вибрация нажатий</span><span class="pill on" id="sHap" onclick="togPref('haptic')">ВКЛ</span></div>
+    <div class="row" style="justify-content:space-between"><span>Тема</span><div class="pills"><span class="pill on" data-th="auto" onclick="setTh('auto')">ПК</span><span class="pill" data-th="dark" onclick="setTh('dark')">Тёмн</span><span class="pill" data-th="light" onclick="setTh('light')">Светл</span></div></div>
+    <div class="row" style="justify-content:space-between"><span>Ориентация</span><div class="pills"><span class="pill on" data-or="auto" onclick="setOr('auto')">Авто</span><span class="pill" data-or="portrait" onclick="setOr('portrait')">Верт</span><span class="pill" data-or="landscape" onclick="setOr('landscape')">Гориз</span></div></div>
   </div>
-</div>
-
-<!-- Top Drawer: Touchpad / Keyboard / Shared Clipboard -->
-<div class="drawer-bg" id="drawer-touchpad" onclick="if(event.target===this)closeDrawers()">
-  <div class="drawer-panel">
-    <div class="popup-head">
-      <span>Тачпад · Клавиатура · Буфер ПК</span>
-      <div class="icon-btn" onclick="closeDrawers()"><span class="svg-ic" style="-webkit-mask-image:url('/svg/x');mask-image:url('/svg/x')"></span></div>
-    </div>
-    <div class="touchpad-area" id="touchpadArea">1 палец = курсор · тап = ЛКМ · 2 пальца = скролл / ПКМ</div>
-    <div class="row-gap">
-      <div class="btn" onclick="wsSend({type:'touchpad_click',button:'left'})">ЛКМ</div>
-      <div class="btn" onclick="wsSend({type:'touchpad_click',button:'right'})">ПКМ</div>
-      <div class="btn" onclick="wsSend({type:'keyboard_key',key:'enter'})">Enter</div>
-      <div class="btn" onclick="wsSend({type:'keyboard_key',key:'backspace'})">⌫</div>
-    </div>
-    <div class="row-gap">
-      <input class="txt-in" id="kbInput" placeholder="Ввод текста на ПК..." onkeydown="if(event.key==='Enter')sendKbText()">
-      <div class="btn primary" style="flex:0 0 auto;padding:10px 14px" onclick="sendKbText()">Ввести</div>
-    </div>
-    <div class="row-gap">
-      <div class="btn" onclick="wsSend({type:'clipboard_pull'})">📋 Забрать буфер ПК</div>
-      <div class="btn" onclick="pushClipboardToPc()">📤 Отправить на ПК</div>
-    </div>
-    <div id="clipPreview" style="font-size:11px;color:var(--text2);word-break:break-all;display:none"></div>
-  </div>
-</div>
-
-<!-- Top Drawer: Android Settings -->
-<div class="drawer-bg" id="drawer-settings" onclick="if(event.target===this)closeDrawers()">
-  <div class="drawer-panel">
-    <div class="popup-head">
-      <span>Настройки Android-пульта</span>
-      <div class="icon-btn" onclick="closeDrawers()"><span class="svg-ic" style="-webkit-mask-image:url('/svg/x');mask-image:url('/svg/x')"></span></div>
-    </div>
-    <div class="card">
-      <div class="row-gap" style="justify-content:space-between"><span>Всегда экран (Wake Lock)</span><span class="pill active" id="sWake" onclick="toggleSetting('wake')">ВКЛ</span></div>
-      <div class="row-gap" style="justify-content:space-between"><span>Ночной OLED-димер</span><span class="pill" id="sDim" onclick="toggleSetting('dim')">ВЫКЛ</span></div>
-      <div class="row-gap" style="justify-content:space-between"><span>Вибрация нажатий</span><span class="pill active" id="sHaptic" onclick="toggleSetting('haptic')">ВКЛ</span></div>
-      <div class="row-gap" style="justify-content:space-between">
-        <span>Тема</span>
-        <div class="pill-row">
-          <span class="pill active" data-th="auto" onclick="setThemeOverride('auto')">ПК</span>
-          <span class="pill" data-th="dark" onclick="setThemeOverride('dark')">Тёмн</span>
-          <span class="pill" data-th="light" onclick="setThemeOverride('light')">Светл</span>
-        </div>
-      </div>
-      <div class="row-gap" style="justify-content:space-between">
-        <span>Ориентация</span>
-        <div class="pill-row">
-          <span class="pill active" data-or="auto" onclick="setOrient('auto')">Авто</span>
-          <span class="pill" data-or="portrait" onclick="setOrient('portrait')">Верт</span>
-          <span class="pill" data-or="landscape" onclick="setOrient('landscape')">Гориз</span>
-        </div>
-      </div>
-    </div>
-    <div class="row-gap">
-      <div class="btn primary" onclick="if(window.AndroidBridge)AndroidBridge.openConnectionMenu();closeDrawers()">Подключение (USB / Wi-Fi / WoL)</div>
-      <div class="btn" onclick="wsSend({type:'replay_toggle'})">Replay Вкл/Выкл</div>
-    </div>
-  </div>
-</div>
-
-<!-- 6-Second Instant Replay Clip Action Toast -->
-<div class="clip-toast" id="clipToast">
-  <div class="clip-toast-top">
-    <span id="clipToastTitle">Клип сохранён!</span>
-    <span style="font-size:11px;color:var(--ok)" id="clipToastMeta"></span>
-  </div>
-  <div class="row-gap">
-    <div class="btn" onclick="wsSend({type:'replay_trim',seconds:30});hideClipToast()">✂ Обрезать 30с</div>
-    <div class="btn" onclick="wsSend({type:'replay_compress',target_mb:9.5});hideClipToast()">📦 Сжать &lt;10 МБ</div>
-    <div class="btn primary" onclick="wsSend({type:'replay_open_last'});hideClipToast()">📂 Открыть</div>
-  </div>
-</div>
-
-<div class="mini-toast" id="miniToast"></div>
-<div class="pair-lock" id="pairLock">
-  <span class="svg-ic" style="width:42px;height:42px;color:var(--accent);-webkit-mask-image:url('/svg/shield');mask-image:url('/svg/shield')"></span>
-  <div style="font-size:17px;font-weight:700">Требуется подтверждение на ПК</div>
-  <div style="font-size:13px;color:var(--text2)" id="pairMsg">Откройте VeltDeck на ПК → Настройки → Разрешить устройство</div>
-</div>
+  <div class="row"><div class="btn p" onclick="if(window.AndroidBridge)AndroidBridge.openConnectionMenu();closeDrws()">Подключение (USB / Wi-Fi / WoL)</div><div class="btn" onclick="wsSend({type:'replay_toggle'})">Replay Вкл/Выкл</div></div>
+</div></div>
+<div class="ctoast" id="ctoast"><div class="row" style="justify-content:space-between;font-size:12px;font-weight:700"><span id="ctT">Клип</span><span style="color:var(--ok)" id="ctM"></span></div><div class="row"><div class="btn" onclick="wsSend({type:'replay_trim',seconds:30});hideClip()">✂ 30с</div><div class="btn" onclick="wsSend({type:'replay_compress',target_mb:9.5});hideClip()">📦 &lt;10МБ</div><div class="btn p" onclick="wsSend({type:'replay_open_last'});hideClip()">📂 Открыть</div></div></div>
+<div class="toast" id="toast"></div>
+<div class="plock" id="plock"><span class="ic" style="width:42px;height:42px;color:var(--acc);--m:url('/svg/shield')"></span><div style="font-size:17px;font-weight:700">Требуется подтверждение на ПК</div><div style="font-size:13px;color:var(--t2)" id="pmsg">Откройте VeltDeck на ПК → Настройки → Разрешить</div></div>
 
 <script>
-const PALETTES = {graphite:'#64748B',indigo:'#6366F1',emerald:'#10B981',amber:'#F59E0B',coral:'#F43F5E'};
-let ws = null, state = {
-  cfg: null, tel: {}, mixer: {}, monitor: {}, np: {}, replay: {}, toggles: {},
-  mode: 'deck', pageIdx: 0, folderStack: [], popupFolder: null,
-  procSort: 'cpu', armedKillPid: null, clockTheme: 'min',
-  pomoSecs: 1500, pomoRunning: false, pomoBreak: false
-};
-let prefs = JSON.parse(localStorage.getItem('vd_v2_prefs') || '{"wake":true,"dim":false,"haptic":true,"theme":"auto","orient":"auto"}');
-let clipTimer = null, toastTimer = null, mixerThrottle = 0, briThrottle = 0;
+const PAL={graphite:'#64748B',indigo:'#6366F1',emerald:'#10B981',amber:'#F59E0B',coral:'#F43F5E'};
+const $=id=>document.getElementById(id);
+let ws=null,S={cfg:null,tel:{},mix:{},mon:{},np:{},tog:{},mode:'deck',pg:0,fstack:[],pop:null,sort:'cpu',armPid:null,ct:'min',pSec:1500,pRun:false,pBrk:false,mixSig:'',dragKey:null};
+let P=JSON.parse(localStorage.getItem('vd_v2_prefs')||'{"wake":true,"dim":false,"haptic":true,"theme":"auto","orient":"auto"}');
+let cTm=null,tTm=null,mTh=0,bTh=0;
 
-function savePrefs(){ localStorage.setItem('vd_v2_prefs', JSON.stringify(prefs)); }
-function vibrate(ms){ if(prefs.haptic && navigator.vibrate) try{ navigator.vibrate(ms); }catch(e){} }
-function showToast(msg){
-  const el = document.getElementById('miniToast');
-  el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove('show'), 2200);
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const attr=s=>String(s||'').replace(/['"\\]/g,'');
+const vib=m=>{if(P.haptic&&navigator.vibrate)try{navigator.vibrate(m)}catch(e){}};
+const wsSend=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+const toast=m=>{const e=$('toast');e.textContent=m;e.classList.add('show');clearTimeout(tTm);tTm=setTimeout(()=>e.classList.remove('show'),2100)};
+const artUrl=np=>np&&np.art_rev?`/api/now-playing-art?v=${np.art_rev}`:'/icon.svg';
+
+function applyTheme(){
+  const c=S.cfg,light=P.theme==='light'||(P.theme==='auto'&&c&&c.theme==='light');
+  document.body.classList.toggle('light',!!light);
+  document.body.classList.toggle('dimmed',!!P.dim);
+  let acc=(c&&PAL[c.accent_palette])||'#6366F1';
+  if(c&&c.dynamic_track_accent&&S.np?.active&&S.np.accent_hex)acc=S.np.accent_hex;
+  document.documentElement.style.setProperty('--acc',acc);
+  [['sWake',P.wake],['sDim',P.dim],['sHap',P.haptic]].forEach(([id,v])=>{$(id).textContent=v?'ВКЛ':'ВЫКЛ';$(id).classList.toggle('on',!!v)});
+  if(window.AndroidBridge)try{AndroidBridge.setKeepScreenOn(!!P.wake)}catch(e){}
 }
-function wsSend(obj){ if(ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function togPref(k){P[k]=!P[k];localStorage.setItem('vd_v2_prefs',JSON.stringify(P));applyTheme()}
+function setTh(t){P.theme=t;localStorage.setItem('vd_v2_prefs',JSON.stringify(P));applyTheme();document.querySelectorAll('[data-th]').forEach(e=>e.classList.toggle('on',e.dataset.th===t))}
+function setOr(o){P.orient=o;localStorage.setItem('vd_v2_prefs',JSON.stringify(P));document.querySelectorAll('[data-or]').forEach(e=>e.classList.toggle('on',e.dataset.or===o));if(window.AndroidBridge)try{AndroidBridge.setOrientation(o)}catch(e){}}
+function swMode(m){S.mode=m;document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='v-'+m));document.querySelectorAll('.ditem').forEach(d=>d.classList.toggle('on',d.dataset.m===m));vib(12);if(m==='mixer')renderMixer(true);if(m==='monitor')renderMon();if(m==='clock')renderClock()}
+function togDrw(n){const e=$('d-'+n),w=e.classList.contains('show');closeDrws();if(!w)e.classList.add('show')}
+function closeDrws(){document.querySelectorAll('.drwbg').forEach(d=>d.classList.remove('show'))}
+function sendMedia(c){wsSend({type:'media',command:c});vib(12)}
 
-function applyVisualTheme(){
-  const cfg = state.cfg;
-  const wantLight = prefs.theme === 'light' || (prefs.theme === 'auto' && cfg && cfg.theme === 'light');
-  document.body.classList.toggle('light', !!wantLight);
-  document.body.classList.toggle('dimmed', !!prefs.dim);
-  let accent = (cfg && PALETTES[cfg.accent_palette]) || '#6366F1';
-  if(cfg && cfg.dynamic_track_accent && state.np && state.np.active && state.np.accent_hex){
-    accent = state.np.accent_hex;
+/* === DECK: Structural render ONLY on page/config/folder change; 1 Hz patches IN-PLACE (zero gesture loss!) === */
+function curView(){
+  const pages=S.cfg?.pages||[],pg=pages[S.pg]||pages[0];
+  if(!pg)return{name:'Пульт',cols:3,btns:[],pid:''};
+  let name=pg.name,cols=pg.columns||3,btns=pg.buttons||[];
+  for(const fid of S.fstack){
+    const f=btns.find(b=>b.id===fid);
+    if(f?.action?.type==='folder'){name=f.label;cols=f.action.columns||3;btns=f.action.buttons||[]}else break;
   }
-  document.documentElement.style.setProperty('--accent', accent);
-  document.getElementById('sWake').textContent = prefs.wake ? 'ВКЛ' : 'ВЫКЛ';
-  document.getElementById('sWake').classList.toggle('active', prefs.wake);
-  document.getElementById('sDim').textContent = prefs.dim ? 'ВКЛ' : 'ВЫКЛ';
-  document.getElementById('sDim').classList.toggle('active', prefs.dim);
-  document.getElementById('sHaptic').textContent = prefs.haptic ? 'ВКЛ' : 'ВЫКЛ';
-  document.getElementById('sHaptic').classList.toggle('active', prefs.haptic);
-  if(window.AndroidBridge) try{ AndroidBridge.setKeepScreenOn(!!prefs.wake); }catch(e){}
+  return{name,cols,btns,pid:pg.id};
 }
 
-function toggleSetting(k){ prefs[k] = !prefs[k]; savePrefs(); applyVisualTheme(); }
-function setThemeOverride(t){
-  prefs.theme = t; savePrefs(); applyVisualTheme();
-  document.querySelectorAll('[data-th]').forEach(el=>el.classList.toggle('active', el.dataset.th===t));
-}
-function setOrient(o){
-  prefs.orient = o; savePrefs();
-  document.querySelectorAll('[data-or]').forEach(el=>el.classList.toggle('active', el.dataset.or===o));
-  if(window.AndroidBridge) try{ AndroidBridge.setOrientation(o); }catch(e){}
-}
-
-function switchMode(m){
-  state.mode = m;
-  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+m));
-  document.querySelectorAll('.dock-item').forEach(d=>d.classList.toggle('active', d.dataset.mode===m));
-  vibrate(12);
-  if(m==='mixer') renderMixer();
-  if(m==='monitor') renderMonitor();
-  if(m==='clock') renderClock();
-}
-
-function toggleDrawer(name){
-  const el = document.getElementById('drawer-'+name);
-  const was = el.classList.contains('show');
-  closeDrawers();
-  if(!was) el.classList.add('show');
-}
-function closeDrawers(){ document.querySelectorAll('.drawer-bg').forEach(d=>d.classList.remove('show')); }
-
-/* === MODE 1: DECK + FOLDERS + POPUP + GESTURES === */
-function currentButtons(){
-  const pages = (state.cfg && state.cfg.pages) || [];
-  const page = pages[state.pageIdx] || pages[0];
-  if(!page) return {name:'Пульт', cols:3, buttons:[], pageId:''};
-  let name = page.name, cols = page.columns || 3, btns = page.buttons || [];
-  for(const fid of state.folderStack){
-    const f = btns.find(b=>b.id===fid);
-    if(f && f.action && f.action.type==='folder'){
-      name = f.label; cols = f.action.columns || 3; btns = f.action.buttons || [];
-    } else break;
-  }
-  return {name, cols, buttons:btns, pageId:page.id};
+function tileVisual(b){
+  let lbl=b.label,ic=b.icon,acc=b.accent||'#6366F1',bdg=b.badge||'',vu=-1;
+  const a=b.action||{};
+  if(a.type==='toggle'){const on=!!S.tog[b.id];lbl=on?a.on_label:a.off_label;ic=on?a.on_icon:a.off_icon;acc=on?a.on_accent:a.off_accent;bdg=on?'ON':'OFF'}
+  else if(a.type==='system_mic_mute'){if(S.tel.mic_muted){lbl='Мик ВЫКЛ';ic='mic-off';acc='#EF4444';bdg='MUTED';vu=0}else{acc='#10B981';bdg='LIVE';vu=S.tel.mic_peak||0}}
+  else if(a.type==='screen_record'&&S.tel.recording_active){const s=S.tel.recording_seconds||0;lbl=`REC ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;acc='#EF4444';bdg='REC'}
+  else if(a.type==='replay_toggle'){if(S.tel.replay_active){lbl=`Replay ${S.tel.replay_buffered_sec||0}с`;acc='#10B981';bdg='ON'}else bdg='OFF'}
+  else if(a.type==='shutdown_timer'&&S.tel.shutdown_remaining_sec){lbl=`Отмена (${Math.ceil(S.tel.shutdown_remaining_sec/60)}м)`;acc='#EF4444';bdg='ACTIVE'}
+  else if(a.type==='folder'){bdg=(a.style==='popup'?'POP ':'')+((a.buttons||[]).length)}
+  return{lbl,ic,acc,bdg,vu};
 }
 
 function renderDeck(){
-  const pages = (state.cfg && state.cfg.pages) || [];
-  if(state.pageIdx >= pages.length) state.pageIdx = 0;
-  const {name, cols, buttons, pageId} = currentButtons();
-
-  // Breadcrumb
-  const crumb = document.getElementById('deckCrumb');
-  if(state.folderStack.length > 0){
-    crumb.innerHTML = `<span class="back-chip" onclick="exitFolder()">← Назад</span><span>${esc(name)}</span>`;
-  } else {
-    crumb.textContent = name;
-  }
-
-  // Page dots
-  const dots = document.getElementById('pageDots');
-  dots.innerHTML = pages.map((_,i)=>`<div class="pdot ${i===state.pageIdx?'active':''}" onclick="goPage(${i})"></div>`).join('');
-
-  // SMTC mini-player on Music page
-  const isMusicPage = pageId === 'music' || name.toLowerCase().includes('музык') || name.toLowerCase().includes('медиа');
-  const bar = document.getElementById('smtcBar');
-  if(isMusicPage && state.np && state.np.active){
-    bar.classList.add('show');
-    document.getElementById('smtcTitle').textContent = state.np.title || '—';
-    document.getElementById('smtcArtist').textContent = state.np.artist || '';
-    const art = document.getElementById('smtcArt');
-    art.src = state.np.thumbnail_data_url || '/icon.svg';
-  } else {
-    bar.classList.remove('show');
-  }
-
-  const grid = document.getElementById('deckGrid');
-  grid.style.gridTemplateColumns = `repeat(${Math.max(2, Math.min(4, cols))}, 1fr)`;
-  grid.innerHTML = '';
-  buttons.forEach(btn => grid.appendChild(buildTile(btn, false)));
+  const pages=S.cfg?.pages||[];if(S.pg>=pages.length)S.pg=0;
+  const{name,cols,btns,pid}=curView();
+  $('crumb').innerHTML=S.fstack.length?`<span class="bchip" onclick="S.fstack.pop();renderDeck()">← Назад</span><span>${esc(name)}</span>`:esc(name);
+  $('dots').innerHTML=pages.map((_,i)=>`<div class="pdot ${i===S.pg?'on':''}" onclick="S.pg=${i};S.fstack=[];renderDeck()"></div>`).join('');
+  updateSmtcBar(pid,name);
+  const g=$('dgrid');g.style.gridTemplateColumns=`repeat(${Math.max(2,Math.min(4,cols))},1fr)`;g.innerHTML='';
+  btns.forEach(b=>g.appendChild(makeTile(b,false)));
 }
 
-function buildTile(btn, inPopup){
-  const el = document.createElement('div');
-  el.className = 'tile' + (!inPopup && btn.span_cols>=2?' span-c2':'') + (!inPopup && btn.span_rows>=2?' span-r2':'');
+function updateSmtcBar(pid,name){
+  const show=(pid==='music'||name.toLowerCase().includes('музык')||name.toLowerCase().includes('медиа'))&&S.np?.active;
+  $('smtc').classList.toggle('show',!!show);
+  if(show){$('stitle').textContent=S.np.title||'—';$('sartst').textContent=S.np.artist||'';const u=artUrl(S.np);if($('sart').dataset.u!==u){$('sart').dataset.u=u;$('sart').src=u}}
+}
 
-  let lbl = btn.label, icon = btn.icon, accent = btn.accent || '#6366F1', badge = btn.badge || '';
-  const act = btn.action || {};
-  if(act.type==='toggle'){
-    const on = !!state.toggles[btn.id];
-    lbl = on ? act.on_label : act.off_label;
-    icon = on ? act.on_icon : act.off_icon;
-    accent = on ? act.on_accent : act.off_accent;
-    badge = on ? 'ON' : 'OFF';
-  } else if(act.type==='system_mic_mute'){
-    if(state.tel.mic_muted){ lbl = 'Мик ВЫКЛ'; icon = 'mic-off'; accent = '#EF4444'; badge = 'MUTED'; }
-    else { accent = '#10B981'; badge = 'LIVE'; }
-  } else if(act.type==='screen_record' && state.tel.recording_active){
-    const s = state.tel.recording_seconds || 0;
-    lbl = `REC ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
-    accent = '#EF4444'; badge = 'REC';
-  } else if(act.type==='replay_toggle'){
-    if(state.tel.replay_active){ lbl = `Replay ${state.tel.replay_buffered_sec||0}с`; accent = '#10B981'; badge = 'ON'; }
-    else { badge = 'OFF'; }
-  } else if(act.type==='shutdown_timer' && state.tel.shutdown_remaining_sec){
-    const m = Math.ceil(state.tel.shutdown_remaining_sec/60);
-    lbl = `Отмена (${m}м)`; accent = '#EF4444'; badge = 'ACTIVE';
-  } else if(act.type==='folder'){
-    badge = (act.style==='popup'?'POP ':'') + ((act.buttons||[]).length);
-  }
+function patchDeckLive(){
+  const{name,btns,pid}=curView();
+  updateSmtcBar(pid,name);
+  const patchList=list=>list.forEach(b=>{
+    const el=document.querySelector(`[data-bid="${CSS.escape(b.id)}"]`);if(!el)return;
+    const v=tileVisual(b);
+    el.querySelector('.tlbl').textContent=v.lbl;
+    el.querySelector('.tbdg').textContent=v.bdg;
+    el.querySelector('.tbar').style.background=v.acc;
+    const icEl=el.querySelector('.tbox .ic');
+    if(icEl){icEl.style.color=v.acc;icEl.style.setProperty('--m',`url('/svg/${v.ic}')`)}
+    const vuEl=el.querySelector('.tvu');
+    if(vuEl)vuEl.style.width=(v.vu>0?v.vu:0)+'%';
+  });
+  patchList(btns);
+  if(S.pop)patchList(S.pop.action.buttons||[]);
+}
 
-  const iconHtml = btn.exe_icon_key
-    ? `<img src="/api/exe-icon/${encodeURIComponent(btn.exe_icon_key)}" onerror="this.outerHTML='<span class=\\'svg-ic\\' style=\\'width:21px;height:21px;color:${accent};-webkit-mask-image:url(/svg/${icon});mask-image:url(/svg/${icon})\\'></span>'">`
-    : `<span class="svg-ic" style="width:21px;height:21px;color:${accent};-webkit-mask-image:url('/svg/${icon}');mask-image:url('/svg/${icon}')"></span>`;
+function makeTile(b,inPop){
+  const el=document.createElement('div');
+  el.dataset.bid=b.id;
+  el.className='tile'+(!inPop&&b.span_cols>=2?' c2':'')+(!inPop&&b.span_rows>=2?' r2':'');
+  const v=tileVisual(b);
+  const ih=b.exe_icon_key?`<img src="/api/exe-icon/${encodeURIComponent(b.exe_icon_key)}" onerror="this.outerHTML='<span class=\\'ic\\' style=\\'width:21px;height:21px;color:${v.acc};--m:url(/svg/${v.ic})\\'></span>'">`
+    :`<span class="ic" style="width:21px;height:21px;color:${v.acc};--m:url('/svg/${v.ic}')"></span>`;
+  el.innerHTML=`${b.swipe_audio_process?'<span class="tswp">↕</span>':''}<span class="tbdg">${esc(v.bdg)}</span><div class="tbox">${ih}</div><div class="tlbl">${esc(v.lbl)}</div><div class="tbar" style="background:${v.acc}"></div>${v.vu>=0?`<div class="tvu" style="width:${v.vu}%"></div>`:''}<div class="vhud"></div>`;
 
-  el.innerHTML = `
-    ${btn.swipe_audio_process ? '<span class="tile-swipe-hint">↕</span>' : ''}
-    <span class="tile-badge">${esc(badge)}</span>
-    <div class="tile-ic-box">${iconHtml}</div>
-    <div class="tile-lbl">${esc(lbl)}</div>
-    <div class="tile-accent-bar" style="background:${accent}"></div>
-    ${act.type==='system_mic_mute' && !state.tel.mic_muted ? `<div class="tile-vu" style="width:${state.tel.mic_peak||0}%"></div>` : ''}
-    <div class="tile-vol-hud" id="hud-${btn.id}"></div>
-  `;
-
-  attachTileGestures(el, btn, inPopup);
+  let sx=0,sy=0,mv=false,lpT=null,lpF=false,vm=false,ly=0,cv=50;
+  el.addEventListener('pointerdown',e=>{
+    el.classList.add('pr');sx=e.clientX;sy=e.clientY;ly=sy;mv=false;lpF=false;vm=false;
+    if(b.swipe_audio_process){const s=(S.mix.sessions||[]).find(x=>x.process_name.toLowerCase().includes(b.swipe_audio_process.toLowerCase()));cv=s?s.volume:50}
+    if(b.long_press)lpT=setTimeout(()=>{lpF=true;mv=true;vib([22,40,22]);fireBtn(b,true,inPop)},420);
+  });
+  el.addEventListener('pointermove',e=>{
+    const dx=e.clientX-sx,dy=e.clientY-sy;
+    if(Math.abs(dx)>14||Math.abs(dy)>14){clearTimeout(lpT);mv=true}
+    if(b.swipe_audio_process&&!vm&&Math.abs(dy)>18&&Math.abs(dy)>Math.abs(dx)*1.3)vm=true;
+    if(vm){
+      const d=ly-e.clientY;
+      if(Math.abs(d)>=12){
+        const delta=d>0?5:-5;ly=e.clientY;cv=Math.max(0,Math.min(100,cv+delta));
+        const h=el.querySelector('.vhud');h.textContent=cv+'%';h.classList.add('show');
+        wsSend({type:'app_volume_swipe',process:b.swipe_audio_process,delta});vib(8);
+      }
+    }
+  });
+  const end=e=>{
+    clearTimeout(lpT);el.classList.remove('pr');el.querySelector('.vhud').classList.remove('show');
+    if(vm||lpF)return;
+    const dx=e.clientX-sx,dy=e.clientY-sy;
+    if(!inPop&&Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.3){
+      const pages=S.cfg?.pages||[];
+      if(pages.length>1&&!S.fstack.length){S.pg=(S.pg+(dx<0?1:-1)+pages.length)%pages.length;vib(14);renderDeck()}
+      return;
+    }
+    if(!mv){vib(16);fireBtn(b,false,inPop)}
+  };
+  el.addEventListener('pointerup',end);
+  el.addEventListener('pointercancel',()=>{clearTimeout(lpT);el.classList.remove('pr');el.querySelector('.vhud').classList.remove('show')});
   return el;
 }
 
-function attachTileGestures(el, btn, inPopup){
-  let sx=0, sy=0, moved=false, lpTimer=null, lpFired=false, volMode=false, lastVolY=0, curVol=50;
-  el.addEventListener('pointerdown', e=>{
-    el.classList.add('pressed');
-    sx = e.clientX; sy = e.clientY; lastVolY = sy; moved = false; lpFired = false; volMode = false;
-    if(btn.swipe_audio_process){
-      const s = (state.mixer.sessions||[]).find(x=>x.process_name.toLowerCase().includes(btn.swipe_audio_process.toLowerCase()));
-      curVol = s ? s.volume : 50;
-    }
-    if(btn.long_press){
-      lpTimer = setTimeout(()=>{
-        lpFired = true; moved = true;
-        vibrate([22,40,22]);
-        triggerButton(btn, true, inPopup);
-      }, 420);
-    }
-  });
-  el.addEventListener('pointermove', e=>{
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if(Math.abs(dx) > 14 || Math.abs(dy) > 14){ clearTimeout(lpTimer); moved = true; }
-    // Vertical swipe on tile bound to an audio process -> smooth per-app volume!
-    if(btn.swipe_audio_process && !volMode && Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx)*1.3){
-      volMode = true;
-    }
-    if(volMode){
-      const stepY = lastVolY - e.clientY;
-      if(Math.abs(stepY) >= 12){
-        const delta = stepY > 0 ? 5 : -5;
-        lastVolY = e.clientY;
-        curVol = Math.max(0, Math.min(100, curVol + delta));
-        const hud = el.querySelector('.tile-vol-hud');
-        if(hud){ hud.textContent = curVol + '%'; hud.classList.add('show'); }
-        wsSend({type:'app_volume_swipe', process: btn.swipe_audio_process, delta});
-        vibrate(8);
-      }
-    }
-  });
-  const finish = e=>{
-    clearTimeout(lpTimer);
-    el.classList.remove('pressed');
-    const hud = el.querySelector('.tile-vol-hud');
-    if(hud) hud.classList.remove('show');
-    if(volMode || lpFired) return;
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if(!inPopup && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)*1.3){
-      // Horizontal swipe switches pages!
-      const pages = (state.cfg && state.cfg.pages) || [];
-      if(pages.length > 1 && state.folderStack.length === 0){
-        state.pageIdx = (state.pageIdx + (dx < 0 ? 1 : -1) + pages.length) % pages.length;
-        vibrate(14); renderDeck();
-      }
-      return;
-    }
-    if(!moved){
-      vibrate(16);
-      triggerButton(btn, false, inPopup);
-    }
+function fireBtn(b,lp,inPop){
+  const a=b.action||{};
+  if(!lp&&a.type==='folder'){if(a.style==='popup')openPop(b);else{S.fstack.push(b.id);renderDeck()}return}
+  if(!lp&&a.type==='open_touchpad'){togDrw('touchpad');return}
+  const pg=(S.cfg?.pages||[])[S.pg];
+  wsSend({type:'trigger',button_id:b.id,path:pg?[pg.id,...S.fstack,b.id]:[b.id],long_press:!!lp});
+  if(inPop&&S.pop?.action?.auto_close)closePop();
+  else if(S.fstack.length){const f=findF(S.fstack[S.fstack.length-1]);if(f?.action?.auto_close){S.fstack.pop();renderDeck()}}
+}
+function findF(id){const w=a=>{for(const b of a){if(b.id===id)return b;if(b.action?.type==='folder'){const r=w(b.action.buttons||[]);if(r)return r}}};for(const p of(S.cfg?.pages||[])){const r=w(p.buttons||[]);if(r)return r}}
+function openPop(b){S.pop=b;$('popT').textContent=b.label;const g=$('popG');g.innerHTML='';(b.action.buttons||[]).forEach(x=>g.appendChild(makeTile(x,true)));$('popbg').classList.add('show')}
+function closePop(){S.pop=null;$('popbg').classList.remove('show')}
+
+/* === MIXER: In-place slider patching — NEVER interrupts active slider drag! === */
+function renderMixer(force){
+  const m=S.mix||{},c=S.cfg||{},devs=m.output_devices||[],sess=m.sessions||[],scenes=c.audio_scenes||[];
+  const sig=scenes.map(s=>s.id).join(',')+'|'+devs.map(d=>d.id+(d.is_default?'*':'')).join(',')+'|'+sess.map(s=>s.process_name).join(',');
+  if(!force&&sig===S.mixSig){patchMixerLive();return}
+  S.mixSig=sig;
+  let h='';
+  if(scenes.length)h+=`<div class="card"><div class="ctitle"><span>Аудио-сцены</span></div><div class="pills">${scenes.map(s=>`<span class="pill" onclick="wsSend({type:'mixer_apply_scene',scene_id:'${s.id}'});vib(14)">${esc(s.name)}</span>`).join('')}</div></div>`;
+  if(devs.length)h+=`<div class="card"><div class="ctitle"><span>Устройство вывода (1 тап)</span></div><div class="pills">${devs.map(d=>`<span class="pill ${d.is_default?'on':''}" onclick="wsSend({type:'mixer_switch_output',device_id:'${attr(d.id)}'});vib(14)">${esc(d.name.slice(0,28))}</span>`).join('')}</div></div>`;
+  const bal=c.chat_mix?.balance||0;
+  h+=`<div class="card"><div class="ctitle"><span>ChatMix (${esc(c.chat_mix?.chat_process||'Gravecord')} ↔ Игра)</span><span id="cmV">${bal}</span></div><input type="range" min="-100" max="100" value="${bal}" onpointerdown="S.dragKey='cm'" onpointerup="S.dragKey=null" oninput="$('cmV').textContent=this.value;thMix(()=>wsSend({type:'mixer_set_chat_mix',balance:+this.value}))"></div>`;
+  h+=`<div class="card"><div class="ctitle"><span>Система и Микрофон</span></div>${mRow('master','Звук ПК (Master)',m.master_volume||0,!!m.master_muted,0,'')}${mRow('mic','Микрофон',m.mic_volume||0,!!m.mic_muted,m.mic_muted?0:(m.mic_peak||0),'')}</div>`;
+  h+=`<div class="card"><div class="ctitle"><span>Приложения (${sess.length})</span></div>${sess.length?sess.map(s=>mRow('app:'+s.process_name,s.display_name,s.volume,s.muted,s.peak,s.process_name)).join(''):'<div style="font-size:12px;color:var(--mut)">Нет активных звуковых сессий</div>'}</div>`;
+  $('mixBox').innerHTML=h;
+}
+function mRow(key,title,vol,muted,peak,proc){
+  const ic=key==='mic'?(muted?'mic-off':'mic'):(muted?'volume-x':'volume-2');
+  const mCmd=key==='master'?`wsSend({type:'mixer_set_master',volume:null,muted:${!muted}})`:key==='mic'?`wsSend({type:'mixer_set_mic',volume:null,muted:${!muted}})`:`wsSend({type:'mixer_set_app',process:'${attr(proc)}',volume:null,muted:${!muted}})`;
+  const sCmd=key==='master'?`thMix(()=>wsSend({type:'mixer_set_master',volume:+this.value,muted:null}))`:key==='mic'?`thMix(()=>wsSend({type:'mixer_set_mic',volume:+this.value,muted:null}))`:`thMix(()=>wsSend({type:'mixer_set_app',process:'${attr(proc)}',volume:+this.value,muted:null}))`;
+  return`<div class="mrow" data-mk="${attr(key)}"><div class="mmute ${muted?'m':''}" onclick="${mCmd};vib(14)"><span class="ic" style="--m:url('/svg/${ic}')"></span></div><div class="mmid"><div class="mtop"><span>${esc(title)}</span><span class="mv">${vol}%</span></div><input type="range" min="0" max="100" value="${vol}" onpointerdown="S.dragKey='${attr(key)}'" onpointerup="S.dragKey=null" oninput="this.previousElementSibling.lastElementChild.textContent=this.value+'%';${sCmd}"><div class="vu"><div class="vuf" style="width:${peak}%"></div></div></div></div>`;
+}
+function patchMixerLive(){
+  const m=S.mix||{};
+  const upd=(k,vol,muted,peak)=>{
+    const r=document.querySelector(`[data-mk="${CSS.escape(k)}"]`);if(!r)return;
+    r.querySelector('.mmute').classList.toggle('m',!!muted);
+    r.querySelector('.vuf').style.width=(peak||0)+'%';
+    if(S.dragKey!==k){r.querySelector('.mv').textContent=vol+'%';r.querySelector('input').value=vol}
   };
-  el.addEventListener('pointerup', finish);
-  el.addEventListener('pointercancel', ()=>{ clearTimeout(lpTimer); el.classList.remove('pressed'); });
+  upd('master',m.master_volume||0,m.master_muted,0);
+  upd('mic',m.mic_volume||0,m.mic_muted,m.mic_muted?0:m.mic_peak);
+  (m.sessions||[]).forEach(s=>upd('app:'+s.process_name,s.volume,s.muted,s.peak));
 }
+function thMix(f){const n=Date.now();if(n-mTh>45){mTh=n;f()}}
 
-function triggerButton(btn, longPress, inPopup){
-  const act = btn.action || {};
-  if(!longPress && act.type==='folder'){
-    if(act.style==='popup'){ openPopup(btn); }
-    else { state.folderStack.push(btn.id); renderDeck(); }
-    return;
-  }
-  if(!longPress && act.type==='open_touchpad'){
-    toggleDrawer('touchpad'); return;
-  }
-  const pages = (state.cfg && state.cfg.pages) || [];
-  const page = pages[state.pageIdx];
-  const path = page ? [page.id, ...state.folderStack, btn.id] : [btn.id];
-  wsSend({type:'trigger', button_id: btn.id, path, long_press: !!longPress});
-  if(inPopup && state.popupFolder && state.popupFolder.action.auto_close){ closePopup(); }
-  else if(state.folderStack.length > 0){
-    const parent = findFolderById(state.folderStack[state.folderStack.length-1]);
-    if(parent && parent.action.auto_close){ state.folderStack.pop(); renderDeck(); }
-  }
+/* === MONITOR === */
+function spark(id,d,mx,col){
+  const c=$(id);if(!c)return;const x=c.getContext('2d'),w=c.width,h=c.height;x.clearRect(0,0,w,h);if(!d||d.length<2)return;
+  const hi=Math.max(mx,...d,1);x.beginPath();
+  d.forEach((v,i)=>{const px=(i/(d.length-1))*w,py=h-(v/hi)*(h-6)-3;i?x.lineTo(px,py):x.moveTo(px,py)});
+  x.strokeStyle=col;x.lineWidth=2;x.stroke();x.lineTo(w,h);x.lineTo(0,h);x.closePath();x.fillStyle=col+'28';x.fill();
 }
-
-function findFolderById(fid){
-  const walk = arr => { for(const b of arr){ if(b.id===fid) return b; if(b.action && b.action.type==='folder'){ const f = walk(b.action.buttons||[]); if(f) return f; } } };
-  for(const p of (state.cfg?.pages||[])){ const f = walk(p.buttons||[]); if(f) return f; }
-  return null;
+function setSort(s){S.sort=s;$('soCpu').classList.toggle('on',s==='cpu');$('soRam').classList.toggle('on',s==='ram');renderMon()}
+function renderMon(){
+  const m=S.mon||{};
+  $('mCpu').textContent=(m.cpu_percent||0)+'%';$('mRam').textContent=(m.ram_percent||0)+'%';$('mRamS').textContent=`${m.ram_used_gb||0}/${m.ram_total_gb||0} ГБ`;
+  if(m.gpu?.available){$('mGpu').textContent=`${m.gpu.util_percent}% · ${m.gpu.temp_c}°C`;$('mGpuS').textContent=`${m.gpu.name} · ${(m.gpu.vram_used_mb/1024).toFixed(1)}/${(m.gpu.vram_total_mb/1024).toFixed(1)} ГБ`}
+  $('mPing').textContent=m.ping_ms?m.ping_ms+' мс':'—';$('mNetS').textContent=`↓${m.net_down_mbps||0} · ↑${m.net_up_mbps||0} Мбит/с`;
+  $('mDisk').textContent=m.disk_total_gb?`C: свободно ${m.disk_free_gb}/${m.disk_total_gb} ГБ`:'';
+  spark('cCpu',m.cpu_history,100,'#6366F1');spark('cRam',m.ram_history,100,'#10B981');spark('cGpu',m.gpu_history,100,'#F59E0B');spark('cNet',m.net_down_history,20,'#0EA5E9');
+  const v=m.vpn||{};
+  $('vpns').innerHTML=`<span class="pill on">LAN: ${esc(v.lan_ip||'—')}</span><span class="pill ${v.radmin_active?'on':''}">Radmin: ${v.radmin_active?'ВКЛ':'ВЫКЛ'}</span><span class="pill ${v.zapret_active?'on':''}">Zapret: ${v.zapret_active?'ВКЛ':'ВЫКЛ'}</span>`;
+  if(typeof m.monitor_brightness==='number'){$('briBox').style.display='block';$('briV').textContent=m.monitor_brightness+'%';if(S.dragKey!=='bri')$('briS').value=m.monitor_brightness}else $('briBox').style.display='none';
+  const ps=[...(m.top_processes||[])].sort((a,b)=>S.sort==='ram'?b.ram_mb-a.ram_mb:(b.cpu_percent-a.cpu_percent||b.ram_mb-a.ram_mb));
+  $('procs').innerHTML=ps.slice(0,14).map(p=>`<div class="prow"><div class="pname">${esc(p.name)}</div><div class="pstat">${p.cpu_percent.toFixed(1)}% · ${p.ram_mb} МБ</div>${p.killable?`<span class="kbtn ${S.armPid===p.pid?'arm':''}" onclick="killTap(${p.pid},'${attr(p.name)}')">${S.armPid===p.pid?'Точно?':'✕'}</span>`:''}</div>`).join('');
 }
+function killTap(pid,name){if(S.armPid===pid){S.armPid=null;wsSend({type:'monitor_kill_process',pid,name});vib([20,40,20])}else{S.armPid=pid;vib(12);renderMon();setTimeout(()=>{if(S.armPid===pid){S.armPid=null;renderMon()}},3500)}}
+function onBri(v){$('briV').textContent=v+'%';const n=Date.now();if(n-bTh>120){bTh=n;wsSend({type:'monitor_set_brightness',percent:+v})}}
 
-function exitFolder(){ state.folderStack.pop(); renderDeck(); }
-function goPage(i){ state.pageIdx = i; state.folderStack = []; renderDeck(); }
-function openPopup(btn){
-  state.popupFolder = btn;
-  document.getElementById('popupTitle').textContent = btn.label;
-  const g = document.getElementById('popupGrid');
-  g.innerHTML = '';
-  (btn.action.buttons||[]).forEach(b=>g.appendChild(buildTile(b, true)));
-  document.getElementById('popupBg').classList.add('show');
-}
-function closePopup(){ state.popupFolder = null; document.getElementById('popupBg').classList.remove('show'); }
-function sendMedia(cmd){
-  // Trigger any media button or fallback hotkey via quick volume/media
-  wsSend({type:'trigger', button_id: cmd==='play_pause'?'ym_play':(cmd==='next_track'?'ym_next':'ym_prev'), path:[], long_press:false});
-}
-
-/* === MODE 2: PER-APP MIXER + SCENES + CHATMIX + OUTPUT SWITCH === */
-function renderMixer(){
-  const m = state.mixer || {}, cfg = state.cfg || {};
-  const scenes = cfg.audio_scenes || [];
-  const devices = m.output_devices || [];
-  const chatBal = (cfg.chat_mix && cfg.chat_mix.balance) || 0;
-  const sessions = m.sessions || [];
-
-  let html = '';
-  if(scenes.length){
-    html += `<div class="card"><div class="card-title"><span>Аудио-сцены</span></div><div class="pill-row">${
-      scenes.map(s=>`<span class="pill" onclick="wsSend({type:'mixer_apply_scene',scene_id:'${s.id}'});vibrate(14)">${esc(s.name)}</span>`).join('')
-    }</div></div>`;
-  }
-  if(devices.length){
-    html += `<div class="card"><div class="card-title"><span>Устройство вывода (1 тап)</span></div><div class="pill-row">${
-      devices.map(d=>`<span class="pill ${d.is_default?'active':''}" onclick="wsSend({type:'mixer_switch_output',device_id:'${escAttr(d.id)}'});vibrate(14)">${esc(d.name.slice(0,28))}</span>`).join('')
-    }</div></div>`;
-  }
-  html += `<div class="card">
-    <div class="card-title"><span>ChatMix (${esc(cfg.chat_mix?.chat_process||'Gravecord')} ↔ Игра)</span><span id="cmVal">${chatBal}</span></div>
-    <input type="range" min="-100" max="100" value="${chatBal}" oninput="document.getElementById('cmVal').textContent=this.value;throttledSend(()=>wsSend({type:'mixer_set_chat_mix',balance:+this.value}))">
-  </div>`;
-
-  html += `<div class="card"><div class="card-title"><span>Система и Микрофон</span></div>
-    ${mixSliderRow('Звук ПК (Master)', m.master_volume||0, !!m.master_muted, 0, 'master', '')}
-    ${mixSliderRow('Микрофон', m.mic_volume||0, !!m.mic_muted, m.mic_muted?0:(m.mic_peak||0), 'mic', '')}
-  </div>`;
-
-  html += `<div class="card"><div class="card-title"><span>Приложения (${sessions.length})</span></div>${
-    sessions.length
-      ? sessions.map(s=>mixSliderRow(s.display_name, s.volume, s.muted, s.peak, 'app', s.process_name)).join('')
-      : '<div style="font-size:12px;color:var(--muted)">Нет активных звуковых сессий — запустите Яндекс.Музыку или игру</div>'
-  }</div>`;
-
-  document.getElementById('mixerContent').innerHTML = html;
-}
-
-function mixSliderRow(title, vol, muted, peak, kind, proc){
-  const muteJs = kind==='master' ? `wsSend({type:'mixer_set_master',volume:null,muted:${!muted}})`
-    : kind==='mic' ? `wsSend({type:'mixer_set_mic',volume:null,muted:${!muted}})`
-    : `wsSend({type:'mixer_set_app',process:'${escAttr(proc)}',volume:null,muted:${!muted}})`;
-  const slideJs = kind==='master' ? `throttledSend(()=>wsSend({type:'mixer_set_master',volume:+this.value,muted:null}))`
-    : kind==='mic' ? `throttledSend(()=>wsSend({type:'mixer_set_mic',volume:+this.value,muted:null}))`
-    : `throttledSend(()=>wsSend({type:'mixer_set_app',process:'${escAttr(proc)}',volume:+this.value,muted:null}))`;
-  const ic = kind==='mic' ? (muted?'mic-off':'mic') : (muted?'volume-x':'volume-2');
-  return `<div class="mix-row">
-    <div class="mix-mute ${muted?'muted':''}" onclick="${muteJs};vibrate(14)">
-      <span class="svg-ic" style="-webkit-mask-image:url('/svg/${ic}');mask-image:url('/svg/${ic}')"></span>
-    </div>
-    <div class="mix-mid">
-      <div class="mix-top"><span>${esc(title)}</span><span>${vol}%</span></div>
-      <input type="range" min="0" max="100" value="${vol}" oninput="this.previousElementSibling.lastElementChild.textContent=this.value+'%';${slideJs}">
-      ${peak>0 ? `<div class="vu-track"><div class="vu-fill" style="width:${peak}%"></div></div>` : ''}
-    </div>
-  </div>`;
-}
-function throttledSend(fn){ const now=Date.now(); if(now-mixerThrottle>45){ mixerThrottle=now; fn(); } }
-
-/* === MODE 3: SYSTEM MONITOR + SPARKLINES + KILL === */
-function drawSpark(id, data, maxVal, color){
-  const c = document.getElementById(id); if(!c) return;
-  const ctx = c.getContext('2d'), w = c.width, h = c.height;
-  ctx.clearRect(0,0,w,h);
-  if(!data || data.length < 2) return;
-  const mx = Math.max(maxVal, ...data, 1);
-  ctx.beginPath();
-  data.forEach((v,i)=>{
-    const x = (i/(data.length-1))*w;
-    const y = h - (v/mx)*(h-6) - 3;
-    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-  });
-  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
-  ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath();
-  ctx.fillStyle = color + '28'; ctx.fill();
-}
-
-function setProcSort(s){
-  state.procSort = s;
-  document.getElementById('sortCpu').classList.toggle('active', s==='cpu');
-  document.getElementById('sortRam').classList.toggle('active', s==='ram');
-  renderMonitor();
-}
-
-function renderMonitor(){
-  const m = state.monitor || {};
-  document.getElementById('mCpuVal').textContent = (m.cpu_percent||0) + '%';
-  document.getElementById('mRamVal').textContent = (m.ram_percent||0) + '%';
-  document.getElementById('mRamSub').textContent = `${m.ram_used_gb||0} / ${m.ram_total_gb||0} ГБ`;
-  if(m.gpu && m.gpu.available){
-    document.getElementById('mGpuVal').textContent = `${m.gpu.util_percent}% · ${m.gpu.temp_c}°C`;
-    document.getElementById('mGpuSub').textContent = `${m.gpu.name} · ${(m.gpu.vram_used_mb/1024).toFixed(1)}/${(m.gpu.vram_total_mb/1024).toFixed(1)} ГБ`;
-  } else {
-    document.getElementById('mGpuVal').textContent = '—';
-  }
-  document.getElementById('mPingVal').textContent = m.ping_ms ? `${m.ping_ms} мс` : '—';
-  document.getElementById('mNetSub').textContent = `↓ ${m.net_down_mbps||0} · ↑ ${m.net_up_mbps||0} Мбит/с`;
-  document.getElementById('mDiskSub').textContent = m.disk_total_gb ? `C: свободно ${m.disk_free_gb} / ${m.disk_total_gb} ГБ` : '';
-
-  drawSpark('cvCpu', m.cpu_history||[], 100, '#6366F1');
-  drawSpark('cvRam', m.ram_history||[], 100, '#10B981');
-  drawSpark('cvGpu', m.gpu_history||[], 100, '#F59E0B');
-  drawSpark('cvNet', m.net_down_history||[], 20, '#0EA5E9');
-
-  const vpn = m.vpn || {};
-  document.getElementById('vpnBadges').innerHTML = `
-    <span class="pill active">LAN: ${esc(vpn.lan_ip||'—')}</span>
-    <span class="pill ${vpn.radmin_active?'active':''}">Radmin VPN: ${vpn.radmin_active?'ВКЛ':'ВЫКЛ'}</span>
-    <span class="pill ${vpn.zapret_active?'active':''}">Zapret: ${vpn.zapret_active?'ВКЛ':'ВЫКЛ'}</span>
-  `;
-
-  const briBox = document.getElementById('brightnessBox');
-  if(typeof m.monitor_brightness === 'number'){
-    briBox.style.display = 'block';
-    document.getElementById('briVal').textContent = m.monitor_brightness + '%';
-    document.getElementById('briSlider').value = m.monitor_brightness;
-  } else { briBox.style.display = 'none'; }
-
-  let procs = [...(m.top_processes||[])];
-  procs.sort((a,b)=> state.procSort==='ram' ? b.ram_mb-a.ram_mb : (b.cpu_percent-a.cpu_percent || b.ram_mb-a.ram_mb));
-  document.getElementById('procList').innerHTML = procs.slice(0,14).map(p=>`
-    <div class="proc-row">
-      <div class="proc-name">${esc(p.name)}</div>
-      <div class="proc-stat">${p.cpu_percent.toFixed(1)}% · ${p.ram_mb} МБ</div>
-      ${p.killable ? `<span class="kill-btn ${state.armedKillPid===p.pid?'armed':''}" onclick="onKillTap(${p.pid},'${escAttr(p.name)}')">${state.armedKillPid===p.pid?'Точно?':'✕'}</span>` : ''}
-    </div>
-  `).join('');
-}
-
-function onKillTap(pid, name){
-  if(state.armedKillPid === pid){
-    state.armedKillPid = null;
-    wsSend({type:'monitor_kill_process', pid, name});
-    vibrate([20,40,20]);
-  } else {
-    state.armedKillPid = pid;
-    vibrate(12);
-    renderMonitor();
-    setTimeout(()=>{ if(state.armedKillPid===pid){ state.armedKillPid=null; renderMonitor(); } }, 3500);
-  }
-}
-function onBrightnessSlide(v){
-  document.getElementById('briVal').textContent = v + '%';
-  const now = Date.now();
-  if(now - briThrottle > 120){ briThrottle = now; wsSend({type:'monitor_set_brightness', percent:+v}); }
-}
-
-/* === MODE 4: CLOCK + 4 THEMES + POMODORO + OLED PIXEL SHIFT === */
-function setClockTheme(t){
-  state.clockTheme = t;
-  document.querySelectorAll('[data-ct]').forEach(el=>el.classList.toggle('active', el.dataset.ct===t));
-  renderClock();
-}
+/* === CLOCK + 4 THEMES + POMODORO + OLED SHIFT === */
+function setCT(t){S.ct=t;document.querySelectorAll('[data-ct]').forEach(e=>e.classList.toggle('on',e.dataset.ct===t));renderClock()}
 function renderClock(){
-  const stage = document.getElementById('clockStage');
-  const v = document.getElementById('view-clock');
-  v.classList.toggle('oled-mode', state.clockTheme==='oled');
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2,'0'), mm = String(now.getMinutes()).padStart(2,'0');
-  const dateStr = now.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
-
-  if(state.clockTheme==='pomo'){
-    const pm = String(Math.floor(state.pomoSecs/60)).padStart(2,'0');
-    const ps = String(state.pomoSecs%60).padStart(2,'0');
-    stage.innerHTML = `<div class="pomo-box">
-      <div style="font-size:12px;font-weight:700;color:var(--accent)">${state.pomoBreak?'ПЕРЕРЫВ 5 МИН':'ФОКУС 25 МИН'}</div>
-      <div class="pomo-time">${pm}:${ps}</div>
-      <div class="row-gap" style="width:220px">
-        <div class="btn primary" onclick="state.pomoRunning=!state.pomoRunning;renderClock()">${state.pomoRunning?'Пауза':'Старт'}</div>
-        <div class="btn" onclick="state.pomoRunning=false;state.pomoBreak=!state.pomoBreak;state.pomoSecs=state.pomoBreak?300:1500;renderClock()">Сброс</div>
-      </div>
-    </div>`;
-    return;
+  const st=$('cstage');$('v-clock').classList.toggle('oled',S.ct==='oled');
+  const d=new Date(),hh=String(d.getHours()).padStart(2,'0'),mm=String(d.getMinutes()).padStart(2,'0'),ds=d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+  if(S.ct==='pomo'){
+    const pm=String(Math.floor(S.pSec/60)).padStart(2,'0'),ps=String(S.pSec%60).padStart(2,'0');
+    st.innerHTML=`<div class="card" style="align-items:center;padding:18px 24px"><div style="font-size:12px;font-weight:700;color:var(--acc)">${S.pBrk?'ПЕРЕРЫВ 5 МИН':'ФОКУС 25 МИН'}</div><div style="font-size:48px;font-weight:700;font-variant-numeric:tabular-nums">${pm}:${ps}</div><div class="row" style="width:220px"><div class="btn p" onclick="S.pRun=!S.pRun;renderClock()">${S.pRun?'Пауза':'Старт'}</div><div class="btn" onclick="S.pRun=false;S.pBrk=!S.pBrk;S.pSec=S.pBrk?300:1500;renderClock()">Сброс</div></div></div>`;return;
   }
-
-  let html = '';
-  if(state.clockTheme==='flip'){
-    html = `<div class="flip-wrap"><div class="flip-box">${hh}</div><div style="font-size:44px;opacity:.5">:</div><div class="flip-box">${mm}</div></div><div class="clock-date">${dateStr}</div>`;
-  } else {
-    html = `<div class="clock-digits">${hh}:${mm}</div><div class="clock-date">${dateStr}</div>`;
+  let h=S.ct==='flip'?`<div class="row" style="gap:10px"><div class="fbox">${hh}</div><div style="font-size:44px;opacity:.5">:</div><div class="fbox">${mm}</div></div><div class="cdat">${ds}</div>`:`<div class="cdig">${hh}:${mm}</div><div class="cdat">${ds}</div>`;
+  if(S.ct==='dash'){
+    if(S.np?.active)h+=`<div class="card" style="width:100%;max-width:340px"><div class="row" style="gap:10px"><img class="art" src="${artUrl(S.np)}"><div class="meta"><div class="mt1">${esc(S.np.title)}</div><div class="mt2">${esc(S.np.artist)}</div></div><div class="row"><div class="ibtn" onclick="sendMedia('prev_track')">⏮</div><div class="ibtn" onclick="sendMedia('play_pause')">⏯</div><div class="ibtn" onclick="sendMedia('next_track')">⏭</div></div></div></div>`;
+    h+=`<div class="chip">CPU ${S.tel.cpu_percent||0}% · GPU ${S.tel.gpu_temp_c||0}°C · RAM ${S.tel.ram_percent||0}%</div>`;
   }
-  if(state.clockTheme==='dash'){
-    const np = state.np || {};
-    if(np.active){
-      html += `<div class="card" style="width:100%;max-width:340px"><div style="display:flex;align-items:center;gap:10px">
-        <img class="smtc-art" src="${np.thumbnail_data_url||'/icon.svg'}">
-        <div class="smtc-meta"><div class="smtc-title">${esc(np.title)}</div><div class="smtc-artist">${esc(np.artist)}</div></div>
-        <div class="smtc-ctrls">
-          <div class="smtc-btn" onclick="sendMedia('prev_track')">⏮</div>
-          <div class="smtc-btn" onclick="sendMedia('play_pause')">⏯</div>
-          <div class="smtc-btn" onclick="sendMedia('next_track')">⏭</div>
-        </div>
-      </div></div>`;
-    }
-    html += `<div class="stat-chip">CPU ${state.tel.cpu_percent||0}% · GPU ${state.tel.gpu_temp_c||0}°C · RAM ${state.tel.ram_percent||0}%</div>`;
-  }
-  stage.innerHTML = html;
+  st.innerHTML=h;
 }
-setInterval(()=>{
-  if(state.pomoRunning && state.pomoSecs > 0){
-    state.pomoSecs--;
-    if(state.pomoSecs===0){ state.pomoRunning=false; vibrate([100,80,100]); showToast('Помодоро завершён!'); }
-  }
-  if(state.mode==='clock') renderClock();
-}, 1000);
-// OLED subtle pixel shift every 60s
-setInterval(()=>{
-  const st = document.getElementById('clockStage');
-  if(state.clockTheme==='oled'){
-    const x = Math.round((Math.random()-0.5)*12), y = Math.round((Math.random()-0.5)*12);
-    st.style.transform = `translate(${x}px,${y}px)`;
-  } else st.style.transform = '';
-}, 60000);
+setInterval(()=>{if(S.pRun&&S.pSec>0){S.pSec--;if(!S.pSec){S.pRun=false;vib([100,80,100]);toast('Помодоро завершён!')}}if(S.mode==='clock')renderClock()},1000);
+setInterval(()=>{$('cstage').style.transform=S.ct==='oled'?`translate(${Math.round((Math.random()-.5)*12)}px,${Math.round((Math.random()-.5)*12)}px)`:''},60000);
 
 /* === TOUCHPAD + KEYBOARD + CLIPBOARD === */
-(function initTouchpad(){
-  const pad = document.getElementById('touchpadArea');
-  let pts = new Map(), moved = false, lastX=0, lastY=0, lastSend=0;
-  pad.addEventListener('pointerdown', e=>{
-    pad.setPointerCapture(e.pointerId);
-    pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
-    moved = false; lastX = e.clientX; lastY = e.clientY;
-  });
-  pad.addEventListener('pointermove', e=>{
-    if(!pts.has(e.pointerId)) return;
-    const dx = Math.round((e.clientX - lastX)*1.8), dy = Math.round((e.clientY - lastY)*1.8);
-    if(Math.abs(dx)>1 || Math.abs(dy)>1){
-      moved = true; lastX = e.clientX; lastY = e.clientY;
-      const now = Date.now();
-      if(now - lastSend > 18){
-        lastSend = now;
-        if(pts.size >= 2) wsSend({type:'touchpad_scroll', dx:0, dy: dy>0?-1:1});
-        else wsSend({type:'touchpad_move', dx, dy});
-      }
-    }
-  });
-  const up = e=>{
-    const wasTwo = pts.size >= 2;
-    pts.delete(e.pointerId);
-    if(!moved && pts.size===0){
-      wsSend({type:'touchpad_click', button: wasTwo?'right':'left'});
-      vibrate(12);
-    }
-  };
-  pad.addEventListener('pointerup', up);
-  pad.addEventListener('pointercancel', up);
+(()=>{const p=$('tpad');let pts=new Map(),mv=false,lx=0,ly=0,ls=0;
+  p.addEventListener('pointerdown',e=>{p.setPointerCapture(e.pointerId);pts.set(e.pointerId,1);mv=false;lx=e.clientX;ly=e.clientY});
+  p.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const dx=Math.round((e.clientX-lx)*1.8),dy=Math.round((e.clientY-ly)*1.8);if(Math.abs(dx)>1||Math.abs(dy)>1){mv=true;lx=e.clientX;ly=e.clientY;const n=Date.now();if(n-ls>16){ls=n;wsSend(pts.size>=2?{type:'touchpad_scroll',dx:0,dy:dy>0?-1:1}:{type:'touchpad_move',dx,dy})}}});
+  const up=e=>{const two=pts.size>=2;pts.delete(e.pointerId);if(!mv&&!pts.size){wsSend({type:'touchpad_click',button:two?'right':'left'});vib(12)}};
+  p.addEventListener('pointerup',up);p.addEventListener('pointercancel',up);
 })();
-function sendKbText(){
-  const inp = document.getElementById('kbInput');
-  if(inp.value){ wsSend({type:'keyboard_type', text: inp.value}); inp.value = ''; vibrate(10); }
-}
-async function pushClipboardToPc(){
-  try{
-    const txt = await navigator.clipboard.readText();
-    if(txt){ wsSend({type:'clipboard_push', text: txt}); showToast('Отправлено в буфер ПК'); }
-  }catch(e){
-    const inp = document.getElementById('kbInput');
-    if(inp.value){ wsSend({type:'clipboard_push', text: inp.value}); showToast('Отправлено в буфер ПК'); }
-    else showToast('Введите текст в поле выше и нажмите снова');
-  }
+function sendKb(){const i=$('kbin');if(i.value){wsSend({type:'keyboard_type',text:i.value});i.value='';vib(10)}}
+async function pushClip(){try{const t=await navigator.clipboard.readText();if(t){wsSend({type:'clipboard_push',text:t});toast('Отправлено в буфер ПК')}}catch(e){const i=$('kbin');if(i.value){wsSend({type:'clipboard_push',text:i.value});toast('Отправлено в буфер ПК')}else toast('Введите текст в поле выше')}}
+
+function showClip(c){$('ctT').textContent=`🎬 ${c.filename}`;$('ctM').textContent=`${c.size_mb} МБ${c.copied_to_clipboard?' · В буфере':''}`;$('ctoast').classList.add('show');vib([25,40,25]);clearTimeout(cTm);cTm=setTimeout(hideClip,6500)}
+function hideClip(){$('ctoast').classList.remove('show')}
+function updTop(){
+  const t=S.tel||{};
+  $('schip').textContent=`CPU ${t.cpu_percent||0}%${t.gpu_temp_c?` · GPU ${t.gpu_temp_c}°C`:''} · RAM ${t.ram_percent||0}%`;
+  const rb=$('rbadge');
+  if(t.recording_active){rb.style.display='inline-block';rb.classList.remove('rep');const s=t.recording_seconds||0;rb.textContent=`● ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
+  else if(t.replay_active){rb.style.display='inline-block';rb.classList.add('rep');rb.textContent=`↺ ${t.replay_buffered_sec||0}с`}
+  else rb.style.display='none';
 }
 
-/* === 6-SECOND INSTANT REPLAY CLIP TOAST === */
-function showClipToast(clip){
-  document.getElementById('clipToastTitle').textContent = `🎬 ${clip.filename}`;
-  document.getElementById('clipToastMeta').textContent = `${clip.size_mb} МБ${clip.copied_to_clipboard?' · В буфере':''}`;
-  document.getElementById('clipToast').classList.add('show');
-  vibrate([25,40,25]);
-  clearTimeout(clipTimer);
-  clipTimer = setTimeout(hideClipToast, 6500);
-}
-function hideClipToast(){ document.getElementById('clipToast').classList.remove('show'); }
-
-/* === TOP BAR LIVE STATUS === */
-function updateTopBar(){
-  const t = state.tel || {};
-  document.getElementById('statChip').textContent =
-    `CPU ${t.cpu_percent||0}%${t.gpu_temp_c?` · GPU ${t.gpu_temp_c}°C`:''} · RAM ${t.ram_percent||0}%`;
-  const rb = document.getElementById('recBadge');
-  if(t.recording_active){
-    rb.style.display='inline-block'; rb.classList.remove('rep');
-    const s = t.recording_seconds||0;
-    rb.textContent = `● ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
-  } else if(t.replay_active){
-    rb.style.display='inline-block'; rb.classList.add('rep');
-    rb.textContent = `↺ ${t.replay_buffered_sec||0}с`;
-  } else {
-    rb.style.display='none';
-  }
-}
-
-/* === WEBSOCKET CONNECTION === */
-function getDeviceId(){
-  if(window.AndroidBridge && AndroidBridge.getDeviceId) try{ return AndroidBridge.getDeviceId(); }catch(e){}
-  let id = localStorage.getItem('vd_dev_id');
-  if(!id){ id = 'web_' + Math.random().toString(36).slice(2,10); localStorage.setItem('vd_dev_id', id); }
-  return id;
-}
-function getDeviceName(){
-  if(window.AndroidBridge && AndroidBridge.getDeviceName) try{ return AndroidBridge.getDeviceName(); }catch(e){}
-  return 'Mobile Browser';
-}
-
+function devId(){if(window.AndroidBridge?.getDeviceId)try{return AndroidBridge.getDeviceId()}catch(e){}let id=localStorage.getItem('vd_dev_id');if(!id){id='web_'+Math.random().toString(36).slice(2,10);localStorage.setItem('vd_dev_id',id)}return id}
 function connectWs(){
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}/ws`);
-  ws.onopen = ()=>{
-    document.getElementById('connDot').classList.add('on');
-    const isUsb = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    wsSend({type:'hello', device_id: getDeviceId(), device_name: getDeviceName(), is_usb: isUsb});
-  };
-  ws.onclose = ()=>{
-    document.getElementById('connDot').classList.remove('on');
-    if(window.AndroidBridge && AndroidBridge.onConnectionLost) try{ AndroidBridge.onConnectionLost(); }catch(e){}
-    setTimeout(connectWs, 1500);
-  };
-  ws.onmessage = ev=>{
-    const m = JSON.parse(ev.data);
-    if(m.type === 'sync'){
-      state.cfg = m.config; state.tel = m.telemetry||{}; state.mixer = m.mixer||{};
-      state.monitor = m.monitor||{}; state.np = m.now_playing||{};
-      state.replay = m.replay||{}; state.toggles = m.toggle_states||{};
-      document.getElementById('pairLock').classList.toggle('show', m.approved === false);
-      if(m.mac_address && window.AndroidBridge && AndroidBridge.savePcMac) try{ AndroidBridge.savePcMac(m.mac_address); }catch(e){}
-      applyVisualTheme(); updateTopBar(); renderDeck();
-      if(state.mode==='mixer') renderMixer();
-      if(state.mode==='monitor') renderMonitor();
-    } else if(m.type === 'telemetry'){
-      state.tel = m.telemetry||{}; state.replay = m.replay||{}; state.np = m.now_playing||{}; state.toggles = m.toggle_states||{};
-      applyVisualTheme(); updateTopBar();
-      if(state.mode==='deck') renderDeck();
-    } else if(m.type === 'mixer_update'){
-      state.mixer = m.mixer||{};
-      if(state.mode==='mixer') renderMixer();
-    } else if(m.type === 'monitor_update'){
-      state.monitor = m.monitor||{};
-      if(state.mode==='monitor') renderMonitor();
-    } else if(m.type === 'auto_switch_page'){
-      const idx = (state.cfg?.pages||[]).findIndex(p=>p.id===m.page_id);
-      if(idx >= 0 && idx !== state.pageIdx && state.folderStack.length===0){
-        state.pageIdx = idx; renderDeck(); showToast(`Страница: ${state.cfg.pages[idx].name}`);
-      }
-    } else if(m.type === 'clip_saved'){
-      showClipToast(m.clip);
-    } else if(m.type === 'open_drawer'){
-      if(m.drawer==='touchpad') toggleDrawer('touchpad');
-    } else if(m.type === 'clipboard_content'){
-      const p = document.getElementById('clipPreview');
-      p.style.display='block'; p.textContent = m.text ? `Буфер ПК: ${m.text.slice(0,220)}` : 'Буфер ПК пуст';
-      if(m.text && navigator.clipboard) navigator.clipboard.writeText(m.text).catch(()=>{});
-      showToast('Буфер ПК получен');
-    } else if(m.type === 'pairing_required'){
-      document.getElementById('pairMsg').textContent = m.message || 'Подтвердите устройство на ПК';
-      document.getElementById('pairLock').classList.add('show');
-    } else if(m.type === 'ack'){
-      state.tel = m.telemetry||state.tel; state.toggles = m.toggle_states||state.toggles;
-      updateTopBar(); if(state.mode==='deck') renderDeck();
-      if(m.message) showToast(m.message);
-    }
+  ws=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/ws`);
+  ws.onopen=()=>{$('dot').classList.add('on');wsSend({type:'hello',device_id:devId(),device_name:window.AndroidBridge?.getDeviceName?.()||'Browser',is_usb:location.hostname==='localhost'||location.hostname==='127.0.0.1'})};
+  ws.onclose=()=>{$('dot').classList.remove('on');try{window.AndroidBridge?.onConnectionLost?.()}catch(e){}setTimeout(connectWs,1500)};
+  ws.onmessage=ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.type==='sync'){
+      S.cfg=m.config;S.tel=m.telemetry||{};S.mix=m.mixer||{};S.mon=m.monitor||{};S.np=m.now_playing||{};S.tog=m.toggle_states||{};
+      $('plock').classList.toggle('show',m.approved===false);
+      if(m.mac_address)try{window.AndroidBridge?.savePcMac?.(m.mac_address)}catch(e){}
+      applyTheme();updTop();renderDeck();if(S.mode==='mixer')renderMixer(true);if(S.mode==='monitor')renderMon();
+    }else if(m.type==='telemetry'){
+      S.tel=m.telemetry||{};S.np=m.now_playing||{};S.tog=m.toggle_states||{};
+      applyTheme();updTop();if(S.mode==='deck')patchDeckLive();
+    }else if(m.type==='mixer_update'){S.mix=m.mixer||{};if(S.mode==='mixer')renderMixer(false)}
+    else if(m.type==='monitor_update'){S.mon=m.monitor||{};if(S.mode==='monitor')renderMon()}
+    else if(m.type==='auto_switch_page'){const i=(S.cfg?.pages||[]).findIndex(p=>p.id===m.page_id);if(i>=0&&i!==S.pg&&!S.fstack.length){S.pg=i;renderDeck();toast(`Страница: ${S.cfg.pages[i].name}`)}}
+    else if(m.type==='clip_saved')showClip(m.clip);
+    else if(m.type==='open_drawer'&&m.drawer==='touchpad')togDrw('touchpad');
+    else if(m.type==='clipboard_content'){$('clipP').style.display='block';$('clipP').textContent=m.text?`Буфер ПК: ${m.text.slice(0,220)}`:'Буфер ПК пуст';if(m.text&&navigator.clipboard)navigator.clipboard.writeText(m.text).catch(()=>{});toast('Буфер ПК получен')}
+    else if(m.type==='pairing_required'){$('pmsg').textContent=m.message;$('plock').classList.add('show')}
+    else if(m.type==='ack'){S.tel=m.telemetry||S.tel;S.tog=m.toggle_states||S.tog;updTop();if(S.mode==='deck')patchDeckLive();if(m.message)toast(m.message)}
   };
 }
-
-function esc(s){ return String(s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function escAttr(s){ return String(s||'').replace(/['"\\]/g,''); }
-
-applyVisualTheme();
-connectWs();
+applyTheme();connectWs();
 </script>
 </body>
 </html>
