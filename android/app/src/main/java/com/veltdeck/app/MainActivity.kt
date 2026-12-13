@@ -54,7 +54,7 @@ class MainActivity : Activity() {
                 webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(v: WebView?, url: String?) {
-                        if (url != null && url != "about:blank") overlay.visibility = View.GONE
+                        if (url != null && url != "about:blank") this@MainActivity.overlay.visibility = View.GONE
                     }
                     override fun onReceivedError(v: WebView?, req: WebResourceRequest?, err: WebResourceError?) {
                         if (req?.isForMainFrame == true) attemptFailover()
