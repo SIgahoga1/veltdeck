@@ -7,12 +7,21 @@ pub struct SystemTelemetry {
     pub ram_percent: u8,
     pub ram_used_gb: f32,
     pub ram_total_gb: f32,
+    pub gpu_util: u8,
+    pub gpu_temp_c: u8,
     pub mic_muted: bool,
+    pub mic_peak: u8,
     pub speaker_muted: bool,
     pub speaker_volume: u8,
     pub recording_active: bool,
     pub recording_seconds: u64,
+    pub replay_active: bool,
+    pub replay_buffered_sec: u32,
+    pub replay_max_sec: u32,
+    pub replay_ram_mb: u32,
     pub obs_recording: bool,
+    pub shutdown_remaining_sec: Option<u64>,
+    pub active_window_process: String,
 }
 
 #[derive(Default)]
@@ -29,6 +38,15 @@ impl TelemetrySampler {
         recording_active: bool,
         recording_seconds: u64,
         obs_recording: bool,
+        replay_active: bool,
+        replay_buffered_sec: u32,
+        replay_max_sec: u32,
+        replay_ram_mb: u32,
+        mic_peak: u8,
+        gpu_util: u8,
+        gpu_temp_c: u8,
+        shutdown_remaining_sec: Option<u64>,
+        active_window_process: String,
     ) -> SystemTelemetry {
         let cpu_percent = self.sample_cpu();
         let (ram_percent, ram_used_gb, ram_total_gb) = sample_memory();
@@ -39,12 +57,21 @@ impl TelemetrySampler {
             ram_percent,
             ram_used_gb,
             ram_total_gb,
+            gpu_util,
+            gpu_temp_c,
             mic_muted: audio.mic_muted,
+            mic_peak,
             speaker_muted: audio.speaker_muted,
             speaker_volume: audio.speaker_volume,
             recording_active,
             recording_seconds,
+            replay_active,
+            replay_buffered_sec,
+            replay_max_sec,
+            replay_ram_mb,
             obs_recording,
+            shutdown_remaining_sec,
+            active_window_process,
         }
     }
 
@@ -89,7 +116,9 @@ impl TelemetrySampler {
             return 0;
         }
         let busy = total.saturating_sub(d_idle);
-        ((busy as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u8
+        ((busy as f64 / total as f64) * 100.0)
+            .round()
+            .clamp(0.0, 100.0) as u8
     }
 
     #[cfg(not(windows))]

@@ -52,6 +52,19 @@ pub const ICON_CATALOG: &[(&str, &str)] = &[
     ("layout-grid", "Сетка"),
     ("zap", "Макрос"),
     ("x", "Закрыть"),
+    ("clock", "Часы"),
+    ("wifi", "Wi-Fi"),
+    ("sun", "Светлая тема"),
+    ("moon", "Тёмная тема"),
+    ("shield", "Защита"),
+    ("refresh-cw", "Обновить"),
+    ("trash", "Удалить"),
+    ("plus", "Добавить"),
+    ("check", "Готово"),
+    ("chevron-right", "Далее"),
+    ("arrow-left", "Назад"),
+    ("keyboard", "Клавиатура"),
+    ("speaker", "Колонки"),
 ];
 
 /// Map any legacy icon name or emoji to a verified Lucide SVG icon key.
@@ -113,6 +126,29 @@ mod tests {
             assert!(
                 load_svg_bytes(key).is_some(),
                 "missing bundled Lucide SVG for icon '{key}'"
+            );
+        }
+        // Also verify every icon referenced in Android UI HTML
+        for key in [
+            "keyboard",
+            "settings",
+            "skip-back",
+            "play",
+            "skip-forward",
+            "layout-grid",
+            "sliders-horizontal",
+            "activity",
+            "clock",
+            "x",
+            "shield",
+            "mic",
+            "mic-off",
+            "volume-2",
+            "volume-x",
+        ] {
+            assert!(
+                load_svg_bytes(key).is_some(),
+                "missing bundled Lucide SVG for Android UI icon '{key}'"
             );
         }
     }

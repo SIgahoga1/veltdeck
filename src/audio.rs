@@ -147,7 +147,7 @@ mod win_impl {
         }
     }
 
-    pub fn set_autostart(enabled: bool) -> Result<()> {
+    pub fn set_autostart(enabled: bool, start_minimized: bool) -> Result<()> {
         let subkey = wide_null(RUN_KEY);
         let value = wide_null(APP_VAL);
         unsafe {
@@ -165,7 +165,11 @@ mod win_impl {
             let res = if enabled {
                 let exe = std::env::current_exe()
                     .map_err(|e| anyhow!("не удалось определить путь к exe: {e}"))?;
-                let quoted = format!("\"{}\"", exe.display());
+                let quoted = if start_minimized {
+                    format!("\"{}\" --minimized", exe.display())
+                } else {
+                    format!("\"{}\"", exe.display())
+                };
                 let wide = wide_null(&quoted);
                 let bytes: &[u8] =
                     std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
@@ -227,14 +231,14 @@ pub fn is_autostart_enabled() -> bool {
     }
 }
 
-pub fn set_autostart(enabled: bool) -> Result<()> {
+pub fn set_autostart(enabled: bool, start_minimized: bool) -> Result<()> {
     #[cfg(windows)]
     {
-        win_impl::set_autostart(enabled)
+        win_impl::set_autostart(enabled, start_minimized)
     }
     #[cfg(not(windows))]
     {
-        let _ = enabled;
+        let _ = (enabled, start_minimized);
         Err(anyhow!("доступно только на Windows"))
     }
 }

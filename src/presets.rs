@@ -1,5 +1,6 @@
 use crate::config::{
-    ButtonAction, DeckButton, DeckPage, MediaCommand, ObsAction, SimpleAction,
+    AudioTarget, ButtonAction, DeckButton, DeckPage, FolderStyle, MediaCommand, ObsAction,
+    SimpleAction, VolumeOp,
 };
 
 #[derive(Debug, Clone)]
@@ -17,14 +18,14 @@ pub struct PresetItem {
 impl PresetItem {
     pub fn to_button(&self) -> DeckButton {
         let suffix = chrono::Local::now().timestamp_millis() % 1_000_000;
-        DeckButton {
-            id: format!("{}_{suffix}", self.id),
-            label: self.title.into(),
-            icon: self.icon.into(),
-            badge: self.badge.into(),
-            accent: self.accent.into(),
-            action: self.action.clone(),
-        }
+        DeckButton::simple(
+            format!("{}_{suffix}", self.id),
+            self.title,
+            self.icon,
+            self.badge,
+            self.accent,
+            self.action.clone(),
+        )
     }
 }
 
@@ -98,7 +99,7 @@ pub fn all_presets() -> Vec<PresetItem> {
             icon: "message-circle",
             badge: "APP",
             accent: "#6366F1",
-            action: ButtonAction::LaunchApp { path: "discord".into(), args: vec![] },
+            action: ButtonAction::LaunchApp { path: "discord".into(), args: vec![], focus_if_running: true },
         },
         PresetItem {
             id: "pre_telegram_web",
@@ -484,7 +485,7 @@ pub fn all_presets() -> Vec<PresetItem> {
             icon: "calculator",
             badge: "APP",
             accent: "#3B82F6",
-            action: ButtonAction::LaunchApp { path: "calc.exe".into(), args: vec![] },
+            action: ButtonAction::LaunchApp { path: "calc.exe".into(), args: vec![], focus_if_running: true },
         },
         PresetItem {
             id: "pre_notepad",
@@ -494,7 +495,7 @@ pub fn all_presets() -> Vec<PresetItem> {
             icon: "file-text",
             badge: "APP",
             accent: "#64748B",
-            action: ButtonAction::LaunchApp { path: "notepad.exe".into(), args: vec![] },
+            action: ButtonAction::LaunchApp { path: "notepad.exe".into(), args: vec![], focus_if_running: true },
         },
         PresetItem {
             id: "pre_settings",
@@ -606,7 +607,7 @@ pub fn all_presets() -> Vec<PresetItem> {
             icon: "sliders-horizontal",
             badge: "AUDIO",
             accent: "#0EA5E9",
-            action: ButtonAction::LaunchApp { path: "sndvol.exe".into(), args: vec![] },
+            action: ButtonAction::LaunchApp { path: "sndvol.exe".into(), args: vec![], focus_if_running: true },
         },
 
         // === 7. РАБОТА И DEV (6) ===
@@ -628,7 +629,7 @@ pub fn all_presets() -> Vec<PresetItem> {
             icon: "terminal",
             badge: "CLI",
             accent: "#64748B",
-            action: ButtonAction::LaunchApp { path: "wt.exe".into(), args: vec![] },
+            action: ButtonAction::LaunchApp { path: "wt.exe".into(), args: vec![], focus_if_running: true },
         },
         PresetItem {
             id: "pre_copy",
@@ -669,6 +670,140 @@ pub fn all_presets() -> Vec<PresetItem> {
             badge: "CTRL+S",
             accent: "#10B981",
             action: ButtonAction::Hotkey { keys: "Ctrl+S".into() },
+        },
+        // === 8. НОВИНКИ VELTDECK v2.0 (10) ===
+        PresetItem {
+            id: "pre_v2_replay_save",
+            category: "Запись",
+            title: "Клип 5 мин (VeltDeck)",
+            subtitle: "Встроенный Instant Replay без NVIDIA (RAM)",
+            icon: "clapperboard",
+            badge: "CLIP",
+            accent: "#10B981",
+            action: ButtonAction::ReplaySave { duration_sec: None },
+        },
+        PresetItem {
+            id: "pre_v2_replay_30s",
+            category: "Запись",
+            title: "Клип 30 сек",
+            subtitle: "Мгновенно сохранить последние 30 сек из буфера",
+            icon: "scissors",
+            badge: "30S",
+            accent: "#0EA5E9",
+            action: ButtonAction::ReplaySave { duration_sec: Some(30) },
+        },
+        PresetItem {
+            id: "pre_v2_replay_toggle",
+            category: "Запись",
+            title: "Буфер Replay ВКЛ/ВЫКЛ",
+            subtitle: "Включить или остановить фоновую запись клипов",
+            icon: "radio",
+            badge: "REPLAY",
+            accent: "#10B981",
+            action: ButtonAction::ReplayToggle,
+        },
+        PresetItem {
+            id: "pre_v2_ym_up",
+            category: "Медиа",
+            title: "Яндекс Музыка +",
+            subtitle: "Прибавить громкость только yamusic-rs.exe",
+            icon: "volume-2",
+            badge: "APP +",
+            accent: "#F59E0B",
+            action: ButtonAction::AppVolume {
+                target: AudioTarget::Process { name: "yamusic-rs".into() },
+                op: VolumeOp::Delta { delta: 8 },
+            },
+        },
+        PresetItem {
+            id: "pre_v2_ym_down",
+            category: "Медиа",
+            title: "Яндекс Музыка -",
+            subtitle: "Убавить громкость только yamusic-rs.exe",
+            icon: "volume-1",
+            badge: "APP -",
+            accent: "#F59E0B",
+            action: ButtonAction::AppVolume {
+                target: AudioTarget::Process { name: "yamusic-rs".into() },
+                op: VolumeOp::Delta { delta: -8 },
+            },
+        },
+        PresetItem {
+            id: "pre_v2_active_mute",
+            category: "Медиа",
+            title: "Мьют активной игры",
+            subtitle: "Заглушить только текущее открытое окно",
+            icon: "volume-x",
+            badge: "WIN MUTE",
+            accent: "#EF4444",
+            action: ButtonAction::AppVolume {
+                target: AudioTarget::ActiveWindow,
+                op: VolumeOp::ToggleMute,
+            },
+        },
+        PresetItem {
+            id: "pre_v2_switch_out",
+            category: "Система",
+            title: "Наушники ↔ Колонки",
+            subtitle: "Переключить устройство вывода звука в 1 тап",
+            icon: "headphones",
+            badge: "OUT",
+            accent: "#0EA5E9",
+            action: ButtonAction::SwitchAudioDevice { device_name: None },
+        },
+        PresetItem {
+            id: "pre_v2_game_mode",
+            category: "Игры",
+            title: "Игровой режим",
+            subtitle: "Музыка 20% + Replay ВКЛ + Макс. мощность",
+            icon: "gamepad-2",
+            badge: "GAME",
+            accent: "#8B5CF6",
+            action: ButtonAction::GameMode {
+                music_process: "yamusic-rs".into(),
+                music_level: 20,
+                enable_replay: true,
+                high_perf_power: true,
+            },
+        },
+        PresetItem {
+            id: "pre_v2_shutdown_30",
+            category: "Система",
+            title: "Выключить ПК (30м)",
+            subtitle: "Таймер выключения с отменой по 2-му тапу",
+            icon: "power",
+            badge: "30M",
+            accent: "#F43F5E",
+            action: ButtonAction::ShutdownTimer { minutes: 30 },
+        },
+        PresetItem {
+            id: "pre_v2_touchpad",
+            category: "Система",
+            title: "Тачпад и Клавиатура",
+            subtitle: "Открыть управление мышкой и вводом с телефона",
+            icon: "monitor",
+            badge: "PAD",
+            accent: "#6366F1",
+            action: ButtonAction::OpenTouchpad,
+        },
+        PresetItem {
+            id: "pre_v2_popup_scenes",
+            category: "Медиа",
+            title: "Поп-ап Аудио-сцены",
+            subtitle: "Быстрая папка поверх сетки: Созвон / Игра / Музыка",
+            icon: "sliders-horizontal",
+            badge: "POPUP",
+            accent: "#8B5CF6",
+            action: ButtonAction::Folder {
+                style: FolderStyle::Popup,
+                auto_close: true,
+                columns: 3,
+                buttons: vec![
+                    DeckButton::simple("p_sc_call", "Созвон", "headphones", "SCENE", "#6366F1", ButtonAction::AudioScene { scene_id: "scene_call".into() }),
+                    DeckButton::simple("p_sc_game", "Игра", "gamepad-2", "SCENE", "#10B981", ButtonAction::AudioScene { scene_id: "scene_game".into() }),
+                    DeckButton::simple("p_sc_music", "Музыка", "music", "SCENE", "#F59E0B", ButtonAction::AudioScene { scene_id: "scene_music".into() }),
+                ],
+            },
         },
     ]
 }

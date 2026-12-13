@@ -1,8 +1,12 @@
 use crate::audio;
 use crate::config::{
-    ButtonAction, DeckButton, MediaCommand, ObsAction, ObsSettings, RecorderSettings, SimpleAction,
+    AudioScene, AudioTarget, ButtonAction, DeckButton, MediaCommand, ObsAction, ObsSettings,
+    RecorderSettings, ReplaySettings, SimpleAction, VolumeOp,
 };
+use crate::mixer;
 use crate::recorder::ScreenRecorder;
+use crate::replay::{InstantReplayEngine, SavedClipInfo};
+use crate::window_watch;
 use anyhow::{Context, Result, anyhow};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use rodio::{Decoder, OutputStream, Sink};
@@ -10,6 +14,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -22,22 +27,57 @@ pub struct ExecutionOutcome {
     pub message: String,
     pub obs_recording: Option<bool>,
     pub toggle_new_state: Option<bool>,
+    pub saved_clip: Option<SavedClipInfo>,
+    pub open_drawer: Option<String>,
+    pub shutdown_deadline: Option<Option<Instant>>,
+    pub refresh_mixer: bool,
+}
+
+pub struct ExecContext<'a> {
+    pub obs_settings: &'a ObsSettings,
+    pub recorder_settings: &'a RecorderSettings,
+    pub replay_settings: &'a ReplaySettings,
+    pub audio_scenes: &'a [AudioScene],
+    pub recorder: &'a ScreenRecorder,
+    pub replay: &'a InstantReplayEngine,
+    pub current_toggle_state: bool,
+    pub active_shutdown_timer: bool,
 }
 
 pub async fn execute_button(
     button: &DeckButton,
-    obs_settings: &ObsSettings,
-    recorder_settings: &RecorderSettings,
-    recorder: &ScreenRecorder,
-    current_toggle_state: bool,
+    long_press: bool,
+    ctx: ExecContext<'_>,
 ) -> Result<ExecutionOutcome> {
+    if long_press {
+        if let Some(lp) = &button.long_press {
+            return execute_simple_action(lp.clone(), &ctx).await;
+        }
+    }
+
     match &button.action {
-        ButtonAction::LaunchApp { path, args } => {
+        ButtonAction::LaunchApp {
+            path,
+            args,
+            focus_if_running,
+        } => {
             let path = path.clone();
             let args = args.clone();
-            tokio::task::spawn_blocking(move || launch_app(&path, &args)).await??;
+            let focus = *focus_if_running;
+            let focused = tokio::task::spawn_blocking(move || {
+                if focus && window_watch::focus_existing_window(&path) {
+                    return Ok(true);
+                }
+                launch_app(&path, &args)?;
+                Ok::<bool, anyhow::Error>(false)
+            })
+            .await??;
             Ok(ExecutionOutcome {
-                message: format!("Запущено: {}", button.label),
+                message: if focused {
+                    format!("Открыто окно: {}", button.label)
+                } else {
+                    format!("Запущено: {}", button.label)
+                },
                 ..Default::default()
             })
         }
@@ -76,7 +116,7 @@ pub async fn execute_button(
                 ..Default::default()
             })
         }
-        ButtonAction::Obs { action } => execute_obs(action, obs_settings).await,
+        ButtonAction::Obs { action } => execute_obs(action, ctx.obs_settings).await,
         ButtonAction::PlaySound { path } => {
             play_sound_nonblocking(path)?;
             Ok(ExecutionOutcome {
@@ -85,7 +125,7 @@ pub async fn execute_button(
             })
         }
         ButtonAction::ScreenRecord => {
-            let (_active, msg) = recorder.toggle(recorder_settings)?;
+            let (_active, msg) = ctx.recorder.toggle(ctx.recorder_settings)?;
             Ok(ExecutionOutcome {
                 message: msg,
                 ..Default::default()
@@ -99,6 +139,7 @@ pub async fn execute_button(
                 } else {
                     "Микрофон включён".into()
                 },
+                refresh_mixer: true,
                 ..Default::default()
             })
         }
@@ -110,6 +151,7 @@ pub async fn execute_button(
                 } else {
                     "Звук ПК включён".into()
                 },
+                refresh_mixer: true,
                 ..Default::default()
             })
         }
@@ -120,51 +162,282 @@ pub async fn execute_button(
             off_action,
             ..
         } => {
-            let next_state = !current_toggle_state;
+            let next_state = !ctx.current_toggle_state;
             let (chosen_action, chosen_label) = if next_state {
                 (on_action.clone(), on_label.clone())
             } else {
                 (off_action.clone(), off_label.clone())
             };
-            execute_simple_action(chosen_action).await?;
+            let mut out = execute_simple_action(chosen_action, &ctx).await?;
+            out.message = format!("Переключено: {chosen_label}");
+            out.toggle_new_state = Some(next_state);
+            Ok(out)
+        }
+        ButtonAction::Folder { .. } => Ok(ExecutionOutcome {
+            message: format!("Папка: {}", button.label),
+            ..Default::default()
+        }),
+        ButtonAction::MultiAction { steps } => {
+            let mut ran = 0usize;
+            for step in steps {
+                let _ = execute_simple_action(step.action.clone(), &ctx).await;
+                ran += 1;
+                if step.delay_ms > 0 {
+                    tokio::time::sleep(Duration::from_millis(step.delay_ms.min(10_000))).await;
+                }
+            }
             Ok(ExecutionOutcome {
-                message: format!("Переключено: {chosen_label}"),
-                toggle_new_state: Some(next_state),
+                message: format!("Пак «{}» выполнен ({ran} действ.)", button.label),
+                refresh_mixer: true,
                 ..Default::default()
             })
         }
+        ButtonAction::ReplaySave { duration_sec } => {
+            let fg_game = tokio::task::spawn_blocking(|| {
+                window_watch::active_foreground_info().map(|f| f.exe_stem)
+            })
+            .await
+            .ok()
+            .flatten();
+            let info = ctx
+                .replay
+                .save_clip(ctx.replay_settings, *duration_sec, fg_game.as_deref())?;
+            let clip_note = if info.copied_to_clipboard {
+                format!(
+                    "Клип сохранён ({:.1} МБ) и скопирован в буфер: {}",
+                    info.size_mb, info.filename
+                )
+            } else {
+                format!("Клип сохранён ({:.1} МБ): {}", info.size_mb, info.filename)
+            };
+            Ok(ExecutionOutcome {
+                message: clip_note,
+                saved_clip: Some(info),
+                ..Default::default()
+            })
+        }
+        ButtonAction::ReplayToggle => {
+            let caps = ctx.recorder.capabilities();
+            let (_active, msg) = ctx.replay.toggle(ctx.replay_settings, &caps)?;
+            Ok(ExecutionOutcome {
+                message: msg,
+                ..Default::default()
+            })
+        }
+        ButtonAction::AppVolume { target, op } => {
+            let target = target.clone();
+            let op = *op;
+            let msg = tokio::task::spawn_blocking(move || mixer::apply_volume_op(&target, op))
+                .await??;
+            Ok(ExecutionOutcome {
+                message: msg,
+                refresh_mixer: true,
+                ..Default::default()
+            })
+        }
+        ButtonAction::AudioScene { scene_id } => {
+            let scene = ctx
+                .audio_scenes
+                .iter()
+                .find(|s| s.id == *scene_id)
+                .cloned()
+                .ok_or_else(|| anyhow!("аудио-сцена '{scene_id}' не найдена"))?;
+            let msg =
+                tokio::task::spawn_blocking(move || mixer::apply_audio_scene(&scene)).await??;
+            Ok(ExecutionOutcome {
+                message: msg,
+                refresh_mixer: true,
+                ..Default::default()
+            })
+        }
+        ButtonAction::SwitchAudioDevice { device_name } => {
+            let target = device_name.clone();
+            let msg = tokio::task::spawn_blocking(move || {
+                mixer::switch_output_device(target.as_deref())
+            })
+            .await??;
+            Ok(ExecutionOutcome {
+                message: msg,
+                refresh_mixer: true,
+                ..Default::default()
+            })
+        }
+        ButtonAction::GameMode {
+            music_process,
+            music_level,
+            enable_replay,
+            high_perf_power,
+        } => {
+            let mut notes = Vec::new();
+            let proc_c = music_process.clone();
+            let lvl = *music_level;
+            let _ = tokio::task::spawn_blocking(move || {
+                mixer::apply_volume_op(
+                    &AudioTarget::Process { name: proc_c },
+                    VolumeOp::Set { level: lvl },
+                )
+            })
+            .await;
+            notes.push(format!("музыка {lvl}%"));
+
+            if *enable_replay && !ctx.replay.is_active() {
+                let caps = ctx.recorder.capabilities();
+                if ctx.replay.start(ctx.replay_settings, &caps, false).is_ok() {
+                    notes.push("Replay ВКЛ".into());
+                }
+            }
+            if *high_perf_power {
+                let _ = tokio::task::spawn_blocking(|| {
+                    run_shell_command("powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c")
+                })
+                .await;
+                notes.push("Макс. производительность".into());
+            }
+            Ok(ExecutionOutcome {
+                message: format!("Игровой режим: {}", notes.join(" · ")),
+                refresh_mixer: true,
+                ..Default::default()
+            })
+        }
+        ButtonAction::ShutdownTimer { minutes } => {
+            if ctx.active_shutdown_timer {
+                let _ = tokio::task::spawn_blocking(|| run_shell_command("shutdown /a")).await;
+                Ok(ExecutionOutcome {
+                    message: "Таймер выключения ПК отменён".into(),
+                    shutdown_deadline: Some(None),
+                    ..Default::default()
+                })
+            } else {
+                let secs = ((*minutes).max(1) as u64) * 60;
+                let cmd = format!("shutdown /s /t {secs}");
+                tokio::task::spawn_blocking(move || run_shell_command(&cmd)).await??;
+                let deadline = Instant::now() + Duration::from_secs(secs);
+                Ok(ExecutionOutcome {
+                    message: format!("Выключение ПК через {} мин (повторный тап — отмена)", minutes),
+                    shutdown_deadline: Some(Some(deadline)),
+                    ..Default::default()
+                })
+            }
+        }
+        ButtonAction::OpenTouchpad => Ok(ExecutionOutcome {
+            message: "Открыт Тачпад и Клавиатура".into(),
+            open_drawer: Some("touchpad".into()),
+            ..Default::default()
+        }),
     }
 }
 
-async fn execute_simple_action(action: SimpleAction) -> Result<()> {
+async fn execute_simple_action(
+    action: SimpleAction,
+    ctx: &ExecContext<'_>,
+) -> Result<ExecutionOutcome> {
     match action {
-        SimpleAction::LaunchApp { path, args } => {
-            tokio::task::spawn_blocking(move || launch_app(&path, &args)).await??;
+        SimpleAction::LaunchApp {
+            path,
+            args,
+            focus_if_running,
+        } => {
+            tokio::task::spawn_blocking(move || {
+                if focus_if_running && window_watch::focus_existing_window(&path) {
+                    return Ok(());
+                }
+                launch_app(&path, &args)
+            })
+            .await??;
+            Ok(ExecutionOutcome {
+                message: "Приложение запущено".into(),
+                ..Default::default()
+            })
         }
         SimpleAction::OpenUrl { url } => {
             tokio::task::spawn_blocking(move || open::that_detached(&url)).await??;
+            Ok(ExecutionOutcome {
+                message: "Ссылка открыта".into(),
+                ..Default::default()
+            })
         }
         SimpleAction::Hotkey { keys } => {
             tokio::task::spawn_blocking(move || trigger_hotkey(&keys)).await??;
+            Ok(ExecutionOutcome {
+                message: "Хоткей выполнен".into(),
+                ..Default::default()
+            })
         }
         SimpleAction::Media { command } => {
             tokio::task::spawn_blocking(move || trigger_media(command)).await??;
+            Ok(ExecutionOutcome {
+                message: "Медиа-команда выполнена".into(),
+                ..Default::default()
+            })
         }
         SimpleAction::Command { command } => {
             tokio::task::spawn_blocking(move || run_shell_command(&command)).await??;
+            Ok(ExecutionOutcome {
+                message: "Команда выполнена".into(),
+                ..Default::default()
+            })
         }
         SimpleAction::PlaySound { path } => {
             play_sound_nonblocking(&path)?;
+            Ok(ExecutionOutcome {
+                message: "Звук воспроизведён".into(),
+                ..Default::default()
+            })
         }
-        SimpleAction::None => {}
+        SimpleAction::AppVolume { target, op } => {
+            let msg = tokio::task::spawn_blocking(move || mixer::apply_volume_op(&target, op))
+                .await??;
+            Ok(ExecutionOutcome {
+                message: msg,
+                refresh_mixer: true,
+                ..Default::default()
+            })
+        }
+        SimpleAction::ReplaySave { duration_sec } => {
+            let fg_game = tokio::task::spawn_blocking(|| {
+                window_watch::active_foreground_info().map(|f| f.exe_stem)
+            })
+            .await
+            .ok()
+            .flatten();
+            let info = ctx
+                .replay
+                .save_clip(ctx.replay_settings, duration_sec, fg_game.as_deref())?;
+            Ok(ExecutionOutcome {
+                message: format!("Клип сохранён: {}", info.filename),
+                saved_clip: Some(info),
+                ..Default::default()
+            })
+        }
+        SimpleAction::ReplayToggle => {
+            let caps = ctx.recorder.capabilities();
+            let (_active, msg) = ctx.replay.toggle(ctx.replay_settings, &caps)?;
+            Ok(ExecutionOutcome {
+                message: msg,
+                ..Default::default()
+            })
+        }
+        SimpleAction::SwitchAudioDevice { device_name } => {
+            let msg = tokio::task::spawn_blocking(move || {
+                mixer::switch_output_device(device_name.as_deref())
+            })
+            .await??;
+            Ok(ExecutionOutcome {
+                message: msg,
+                refresh_mixer: true,
+                ..Default::default()
+            })
+        }
+        SimpleAction::None => Ok(ExecutionOutcome::default()),
     }
-    Ok(())
 }
 
 fn play_sound_nonblocking(path_str: &str) -> Result<()> {
     let trimmed = path_str.trim();
     if trimmed.is_empty() {
-        return Err(anyhow!("укажите путь к аудиофайлу (.wav / .mp3 / .ogg / .flac)"));
+        return Err(anyhow!(
+            "укажите путь к аудиофайлу (.wav / .mp3 / .ogg / .flac)"
+        ));
     }
     if !Path::new(trimmed).exists() {
         return Err(anyhow!("аудиофайл не найден: {trimmed}"));
@@ -172,10 +445,18 @@ fn play_sound_nonblocking(path_str: &str) -> Result<()> {
 
     let owned_path = trimmed.to_string();
     std::thread::spawn(move || {
-        let Ok((_stream, handle)) = OutputStream::try_default() else { return };
-        let Ok(file) = File::open(&owned_path) else { return };
-        let Ok(source) = Decoder::new(BufReader::new(file)) else { return };
-        let Ok(sink) = Sink::try_new(&handle) else { return };
+        let Ok((_stream, handle)) = OutputStream::try_default() else {
+            return;
+        };
+        let Ok(file) = File::open(&owned_path) else {
+            return;
+        };
+        let Ok(source) = Decoder::new(BufReader::new(file)) else {
+            return;
+        };
+        let Ok(sink) = Sink::try_new(&handle) else {
+            return;
+        };
         sink.append(source);
         sink.sleep_until_end();
     });
@@ -224,7 +505,7 @@ fn launch_app(path: &str, args: &[String]) -> Result<()> {
     }
 }
 
-fn run_shell_command(command: &str) -> Result<()> {
+pub fn run_shell_command(command: &str) -> Result<()> {
     let trimmed = command.trim();
     if trimmed.is_empty() {
         return Err(anyhow!("пустая команда"));
@@ -405,6 +686,7 @@ async fn execute_obs(action: &ObsAction, settings: &ObsSettings) -> Result<Execu
                 } else {
                     "OBS: Стрим остановлен".into()
                 },
+                obs_recording: None,
                 ..Default::default()
             })
         }

@@ -29,10 +29,14 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.URL
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -41,13 +45,16 @@ class MainActivity : Activity() {
     private var webView: WebView? = null
     private lateinit var connectOverlay: ScrollView
     private lateinit var ipInput: EditText
+    private lateinit var macInput: EditText
     private lateinit var statusText: TextView
     private lateinit var scanResultBox: LinearLayout
     private lateinit var wakeToggleBtn: Button
 
     private val prefs by lazy { getSharedPreferences("veltdeck_prefs", Context.MODE_PRIVATE) }
     private val scanning = AtomicBoolean(false)
+    private val failingOver = AtomicBoolean(false)
     private var keepScreenEnabled = true
+    private var currentUrl: String = ""
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,14 +64,14 @@ class MainActivity : Activity() {
         applyKeepScreenOn(keepScreenEnabled)
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#050507"))
+            setBackgroundColor(Color.parseColor("#0B0C10"))
         }
 
         connectOverlay = buildConnectOverlay()
 
         try {
             val wv = WebView(this).apply {
-                setBackgroundColor(Color.parseColor("#050507"))
+                setBackgroundColor(Color.parseColor("#0B0C10"))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
@@ -85,11 +92,7 @@ class MainActivity : Activity() {
                         error: WebResourceError?
                     ) {
                         if (request?.isForMainFrame == true) {
-                            runOnUiThread {
-                                statusText.text =
-                                    "Не удалось подключиться к ${request.url}. Запустите VeltDeck Studio на ПК или нажмите «Найти ПК»."
-                                connectOverlay.visibility = View.VISIBLE
-                            }
+                            attemptSeamlessFailover()
                         }
                     }
                 }
@@ -130,56 +133,88 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Seamless USB <-> Wi-Fi failover without dropping into a dead screen (#85) */
+    private fun attemptSeamlessFailover() {
+        if (!failingOver.compareAndSet(false, true)) return
+        Thread {
+            try {
+                val isCurrentlyUsb = currentUrl.contains("localhost") || currentUrl.contains("127.0.0.1")
+                val savedWifi = prefs.getString("wifi_host", "") ?: ""
+                if (isCurrentlyUsb && savedWifi.isNotBlank()) {
+                    val host = savedWifi.substringBefore(":")
+                    val port = savedWifi.substringAfter(":", "8787").toIntOrNull() ?: 8787
+                    if (probeVeltDeck(host, port, 450)) {
+                        runOnUiThread {
+                            connectTo("http://$host:$port/?mode=wifi")
+                        }
+                        return@Thread
+                    }
+                } else if (!isCurrentlyUsb && probeVeltDeck("127.0.0.1", 8787, 350)) {
+                    runOnUiThread {
+                        connectTo("http://localhost:8787/?mode=usb")
+                    }
+                    return@Thread
+                }
+
+                runOnUiThread {
+                    statusText.text = "Нет связи с ПК. Проверьте VeltDeck на ПК, нажмите «Найти ПК» или разбудите ПК по Wake-on-LAN."
+                    connectOverlay.visibility = View.VISIBLE
+                }
+            } finally {
+                failingOver.set(false)
+            }
+        }.start()
+    }
+
     private fun buildConnectOverlay(): ScrollView {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(Color.parseColor("#050507"))
+            setBackgroundColor(Color.parseColor("#0B0C10"))
         }
 
-        val pad = dp(24)
+        val pad = dp(22)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#050507"))
-            setPadding(pad, dp(36), pad, dp(36))
+            setBackgroundColor(Color.parseColor("#0B0C10"))
+            setPadding(pad, dp(28), pad, dp(28))
         }
 
-        // Brand emblem
         val logoRes = resources.getIdentifier("veltdeck_logo", "drawable", packageName)
         if (logoRes != 0) {
             val logoView = ImageView(this).apply {
                 setImageResource(logoRes)
                 scaleType = ImageView.ScaleType.FIT_CENTER
             }
-            val logoLp = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
-                bottomMargin = dp(14)
+            val logoLp = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
+                bottomMargin = dp(10)
             }
             container.addView(logoView, logoLp)
         }
 
         val title = TextView(this).apply {
-            text = "VeltDeck"
+            text = "VeltDeck v2.0"
             setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER
         }
 
         val subtitle = TextView(this).apply {
-            text = "Tactile OLED Stream Deck · USB & Wi-Fi"
-            setTextColor(Color.parseColor("#7C8296"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            text = "Пульт · Микшер · Монитор · Часы · USB & Wi-Fi"
+            setTextColor(Color.parseColor("#9CA3AF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(18))
+            setPadding(0, dp(4), 0, dp(14))
         }
 
         statusText = TextView(this).apply {
-            text = "Поиск VeltDeck Studio в локальной сети…"
+            text = "Поиск VeltDeck на ПК…"
             setTextColor(Color.parseColor("#A5B4FC"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = roundedBox("#10121B", "#262B40", 12)
+            background = roundedBox("#14161D", "#252936", 12)
         }
 
         scanResultBox = LinearLayout(this).apply {
@@ -187,25 +222,25 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
         }
 
-        val scanBtn = styledButton("🔍 Найти ПК автоматически (USB / Wi-Fi)", "#1E2235", "#6366F1").apply {
+        val scanBtn = styledButton("Найти ПК автоматически (USB / Wi-Fi)", "#1E2235", "#6366F1").apply {
             setOnClickListener { startLanAndUsbDiscovery(autoConnect = false) }
         }
 
-        val usbBtn = styledButton("🔌 Подключиться по USB (<1 мс)", "#5B21B6", "#8B5CF6").apply {
+        val usbBtn = styledButton("Подключиться по USB (<1 мс)", "#312E81", "#6366F1").apply {
             setOnClickListener { connectTo("http://localhost:8787/?mode=usb") }
         }
 
         ipInput = EditText(this).apply {
-            hint = "IP адрес ПК (например 192.168.0.155:8787)"
+            hint = "IP адрес ПК (напр. 192.168.0.155:8787)"
             setText(prefs.getString("wifi_host", "192.168.0.155:8787"))
             setTextColor(Color.parseColor("#F8FAFC"))
             setHintTextColor(Color.parseColor("#64748B"))
             setSingleLine(true)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = roundedBox("#10121A", "#282E42", 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = roundedBox("#14161D", "#252936", 12)
         }
 
-        val wifiBtn = styledButton("📶 Подключиться по Wi-Fi", "#065F46", "#10B981").apply {
+        val wifiBtn = styledButton("Подключиться по Wi-Fi", "#065F46", "#10B981").apply {
             setOnClickListener {
                 val raw = ipInput.text.toString().trim()
                 if (raw.isNotEmpty()) {
@@ -217,7 +252,29 @@ class MainActivity : Activity() {
             }
         }
 
-        wakeToggleBtn = styledButton("", "#121520", "#10B981").apply {
+        macInput = EditText(this).apply {
+            hint = "MAC ПК для Wake-on-LAN (AA:BB:CC:DD:EE:FF)"
+            setText(prefs.getString("pc_mac", ""))
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            setSingleLine(true)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = roundedBox("#14161D", "#252936", 12)
+        }
+
+        val wolBtn = styledButton("⚡ Включить ПК (Wake-on-LAN)", "#1F2937", "#F59E0B").apply {
+            setOnClickListener {
+                val mac = macInput.text.toString().trim()
+                if (mac.isNotEmpty()) {
+                    prefs.edit().putString("pc_mac", mac).apply()
+                    sendWakeOnLan(mac)
+                } else {
+                    statusText.text = "Введите MAC-адрес ПК (он сохранится автоматически при 1-м подключении)."
+                }
+            }
+        }
+
+        wakeToggleBtn = styledButton("", "#14161D", "#10B981").apply {
             setOnClickListener {
                 keepScreenEnabled = !keepScreenEnabled
                 applyKeepScreenOn(keepScreenEnabled)
@@ -238,27 +295,66 @@ class MainActivity : Activity() {
         container.addView(title)
         container.addView(subtitle)
         container.addView(statusText, fullWidth(0))
-        container.addView(scanResultBox, fullWidth(12))
-        container.addView(scanBtn, fullWidth(12))
-        container.addView(usbBtn, fullWidth(10))
-        container.addView(ipInput, fullWidth(16))
-        container.addView(wifiBtn, fullWidth(10))
-        container.addView(wakeToggleBtn, fullWidth(16))
+        container.addView(scanResultBox, fullWidth(10))
+        container.addView(scanBtn, fullWidth(10))
+        container.addView(usbBtn, fullWidth(8))
+        container.addView(ipInput, fullWidth(14))
+        container.addView(wifiBtn, fullWidth(8))
+        container.addView(macInput, fullWidth(14))
+        container.addView(wolBtn, fullWidth(8))
+        container.addView(wakeToggleBtn, fullWidth(12))
 
         scroll.addView(container)
         return scroll
     }
 
+    /** Send Wake-on-LAN UDP Magic Packet (6x 0xFF + 16x MAC) to local broadcast (#84) */
+    private fun sendWakeOnLan(macStr: String) {
+        val hex = macStr.replace(":", "").replace("-", "").trim()
+        if (hex.length != 12) {
+            statusText.text = "Неверный MAC-адрес (нужно 12 hex-символов, напр. AA:BB:CC:DD:EE:FF)"
+            return
+        }
+        statusText.text = "Отправляю Magic Packet на $macStr…"
+        Thread {
+            try {
+                val macBytes = ByteArray(6) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+                val packet = ByteArray(6 + 16 * 6)
+                for (i in 0 until 6) packet[i] = 0xFF.toByte()
+                for (i in 0 until 16) System.arraycopy(macBytes, 0, packet, 6 + i * 6, 6)
+
+                DatagramSocket().use { sock ->
+                    sock.broadcast = true
+                    val bcast = InetAddress.getByName("255.255.255.255")
+                    sock.send(DatagramPacket(packet, packet.size, bcast, 9))
+                    for (prefix in getLocalIpv4Prefixes()) {
+                        try {
+                            val sub = InetAddress.getByName("$prefix.255")
+                            sock.send(DatagramPacket(packet, packet.size, sub, 9))
+                        } catch (_: Throwable) {}
+                    }
+                }
+                runOnUiThread {
+                    statusText.text = "⚡ Сигнал Wake-on-LAN отправлен! Подождите 10–20 сек и нажмите «Найти ПК»."
+                }
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    statusText.text = "Ошибка Wake-on-LAN: ${t.message}"
+                }
+            }
+        }.start()
+    }
+
     private fun refreshWakeButtonLabel() {
         wakeToggleBtn.text = if (keepScreenEnabled) {
-            "☀ Режим «Всегда экран»: ВКЛЮЧЁН"
+            "Режим «Всегда экран»: ВКЛЮЧЁН"
         } else {
-            "🌙 Режим «Всегда экран»: ВЫКЛЮЧЕН"
+            "Режим «Всегда экран»: ВЫКЛЮЧЕН"
         }
         wakeToggleBtn.background = roundedBox(
-            if (keepScreenEnabled) "#0B241E" else "#121520",
-            if (keepScreenEnabled) "#10B981" else "#282E42",
-            14
+            if (keepScreenEnabled) "#0B241E" else "#14161D",
+            if (keepScreenEnabled) "#10B981" else "#252936",
+            12
         )
     }
 
@@ -272,7 +368,6 @@ class MainActivity : Activity() {
         val executor = Executors.newFixedThreadPool(24)
         Thread {
             try {
-                // 1. Check USB adb reverse first (instant)
                 if (probeVeltDeck("127.0.0.1", 8787, 300)) {
                     runOnUiThread {
                         addDiscoveredCard("USB-мост (localhost:8787)", "http://localhost:8787/?mode=usb", true)
@@ -282,7 +377,6 @@ class MainActivity : Activity() {
                     return@Thread
                 }
 
-                // 2. Determine phone's Wi-Fi /24 prefix
                 val prefixes = getLocalIpv4Prefixes()
                 if (prefixes.isEmpty()) {
                     runOnUiThread {
@@ -317,7 +411,7 @@ class MainActivity : Activity() {
                 }
                 if (found.isEmpty()) {
                     runOnUiThread {
-                        statusText.text = "ПК не найден автоматически. Проверьте, что VeltDeck Studio открыт и порт 8787 разрешён в Брандмауэре Windows."
+                        statusText.text = "ПК не найден. Проверьте, что VeltDeck запущен и порт 8787 открыт."
                     }
                 }
             } finally {
@@ -328,7 +422,7 @@ class MainActivity : Activity() {
     }
 
     private fun addDiscoveredCard(label: String, url: String, isUsb: Boolean) {
-        val btn = styledButton("⚡ $label — Открыть", if (isUsb) "#1E1B4B" else "#064E3B", if (isUsb) "#818CF8" else "#34D399").apply {
+        val btn = styledButton("$label — Открыть", if (isUsb) "#1E1B4B" else "#064E3B", if (isUsb) "#818CF8" else "#34D399").apply {
             setOnClickListener { connectTo(url) }
         }
         val lp = LinearLayout.LayoutParams(
@@ -389,14 +483,15 @@ class MainActivity : Activity() {
             text = label
             isAllCaps = false
             setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = roundedBox(fillHex, strokeHex, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = roundedBox(fillHex, strokeHex, 12)
         }
     }
 
     private fun connectTo(url: String) {
+        currentUrl = url
         statusText.text = "Подключение к $url…"
         prefs.edit().putString("last_url", url).apply()
         webView?.loadUrl(url)
@@ -455,6 +550,14 @@ class MainActivity : Activity() {
             resources.displayMetrics
         ).toInt()
 
+    private fun stableDeviceId(): String {
+        val saved = prefs.getString("device_id", null)
+        if (!saved.isNullOrBlank()) return saved
+        val created = "and_" + UUID.randomUUID().toString().replace("-", "").take(12)
+        prefs.edit().putString("device_id", created).apply()
+        return created
+    }
+
     inner class AndroidBridge {
         @JavascriptInterface
         fun setKeepScreenOn(enabled: Boolean) {
@@ -479,6 +582,25 @@ class MainActivity : Activity() {
                     else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun getDeviceId(): String = stableDeviceId()
+
+        @JavascriptInterface
+        fun getDeviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
+        @JavascriptInterface
+        fun savePcMac(mac: String) {
+            if (mac.isNotBlank()) {
+                prefs.edit().putString("pc_mac", mac).apply()
+                runOnUiThread { macInput.setText(mac) }
+            }
+        }
+
+        @JavascriptInterface
+        fun onConnectionLost() {
+            attemptSeamlessFailover()
         }
     }
 }
